@@ -1,0 +1,374 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+  :root {
+    --bg: rgba(14, 16, 22, 0.78);
+    --row: rgba(255, 255, 255, 0.04);
+    --text: #e8eaf0;
+    --muted: #8a90a0;
+    --talk: #3ee07a;
+    --whisper: #ffb347;
+    --bad: #ff5c5c;
+    --accent: #2c9ae0;
+  }
+  html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; }
+  body { font: 13px/1.25 "Segoe UI", system-ui, sans-serif; color: var(--text); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  #panel { background: var(--bg); border-radius: 8px; padding: 6px; border: 1px solid rgba(255,255,255,.06); }
+  body.edit #panel { outline: 2px dashed var(--accent); outline-offset: -2px; cursor: move; }
+  .edit-hint { display: none; font-size: 11px; color: var(--accent); text-align: center; padding: 2px 0 6px; }
+  body.edit .edit-hint { display: block; }
+
+  header { display: flex; align-items: center; gap: 6px; padding: 2px 4px 6px; border-bottom: 1px solid rgba(255,255,255,.08); margin-bottom: 4px; }
+  header .ch { font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header .count { color: var(--muted); font-size: 11px; }
+  .server { color: var(--muted); font-size: 11px; padding: 0 4px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .row { display: flex; align-items: center; gap: 7px; padding: 3px 5px; border-radius: 5px; transition: background .12s; }
+  .row + .row { margin-top: 2px; }
+  .row.talking { background: rgba(62, 224, 122, .14); }
+  .row.whisper { background: rgba(255, 179, 71, .16); }
+  .row.whisper .name { color: var(--whisper); }
+  .row.whisper.ended { background: rgba(255, 179, 71, .07); }
+  .row.whisper.ended .name { opacity: .6; }
+  .row.whisper.ended .dot { opacity: .55; box-shadow: none; }
+  /* End of the linger: channel rows ease back to normal, outside whisperers fade away.
+     Rows are re-rendered, so these are animations (which run on new elements) rather than transitions. */
+  .row.whisper.ended.fading { animation: rowUnhighlight .6s ease-out forwards; }
+  .row.whisper.ended.fading .name { animation: nameUnhighlight .6s ease-out forwards; }
+  .row.whisper.ended.fading .dot { animation: dotUnhighlight .6s ease-out forwards; }
+  .gone { animation: fadeOut .6s ease-out forwards; }
+  @keyframes rowUnhighlight { from { background: rgba(255, 179, 71, .07); } to { background: transparent; } }
+  @keyframes nameUnhighlight { from { color: var(--whisper); opacity: .6; } to { color: var(--text); opacity: 1; } }
+  @keyframes dotUnhighlight { from { background: var(--whisper); opacity: .55; } to { background: #4a4f5c; opacity: 1; } }
+  @keyframes fadeOut { to { opacity: 0; } }
+  .row.away .name { color: var(--muted); }
+  .row.me .name { font-weight: 600; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #4a4f5c; flex: none; transition: background .1s, box-shadow .1s; }
+  .talking .dot { background: var(--talk); box-shadow: 0 0 8px var(--talk); }
+  .whisper .dot { background: var(--whisper); box-shadow: 0 0 8px var(--whisper); }
+  .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { flex: none; display: flex; margin-right: -2px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
+  .badge svg { width: 17px; height: 17px; }
+  .icons { display: flex; gap: 3px; flex: none; }
+  .icons svg { width: 13px; height: 13px; }
+  .tag { font-size: 10px; color: var(--muted); border: 1px solid rgba(255,255,255,.15); border-radius: 3px; padding: 0 3px; }
+  .more, .empty { color: var(--muted); font-size: 11px; padding: 3px 6px; }
+  .section { color: var(--whisper); font-size: 11px; font-weight: 600; padding: 6px 5px 2px; }
+  /* TAC tracker: busy TAC channels, under the list */
+  .tac { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 4px 1px; margin-top: 4px; border-top: 1px solid rgba(255,255,255,.08); }
+  .tac-item { font-size: 11px; font-weight: 700; color: #ff7b7b; background: rgba(255,92,92,.12); border: 1px solid rgba(255,92,92,.45); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+  .tac-item b { color: #fff; margin-left: 5px; }
+  /* Shift timer (under the server name), mic muted warning, last panic */
+  .shift { color: var(--talk); font-size: 11px; padding: 0 4px 4px; }
+  .muted-bar { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; padding: 3px 7px; border-radius: 5px; font-size: 12px; font-weight: 700;
+    color: #fff; background: rgba(220, 50, 50, .85); animation: mutedPulse 2s ease-in-out infinite; }
+  .muted-bar svg { width: 13px; height: 13px; }
+  .muted-bar svg path { stroke: #fff; }
+  @keyframes mutedPulse { 50% { background: rgba(220, 50, 50, .55); } }
+  .panic { display: flex; gap: 6px; align-items: baseline; margin-top: 4px; padding: 5px 4px 1px; border-top: 1px solid rgba(255,255,255,.08); font-size: 11px; }
+  .panic .p-label { flex: none; font-weight: 700; color: #ff7b7b; text-transform: uppercase; letter-spacing: .04em; }
+  .panic .p-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panic .p-ago { flex: none; color: var(--muted); }
+  .toast.tac { border-color: #ff5c5c; background: rgba(54, 16, 16, 0.92); }
+  .toast.tac .t-title { color: #ff9d9d; }
+  /* Who's in it / radio log panels */
+  .tac-group { padding: 3px 0; border-top: 1px solid rgba(255,255,255,.05); font-size: 12px; }
+  .tac-group .g-head { font-weight: 700; color: #ff9d9d; }
+  .tac-group .g-head b { color: var(--muted); font-weight: 400; margin-left: 4px; }
+  .tac-group .g-names { color: var(--text); overflow-wrap: anywhere; }
+  .alert .src { font-size: 10px; color: #7fdde3; border: 1px solid rgba(127,221,227,.35); border-radius: 3px; padding: 0 3px; margin-right: 4px; }
+
+  .status { display: flex; align-items: center; gap: 7px; padding: 3px 4px; color: var(--muted); font-size: 12px; }
+  .status .dot { background: var(--bad); }
+  .status.connecting .dot { background: var(--whisper); }
+
+  #alerts { margin-top: 6px; background: var(--bg); border-radius: 8px; border: 1px solid rgba(255,255,255,.06); border-left: 3px solid #4f8cff; padding: 6px 8px; animation: in .2s ease-out; }
+  #alerts:empty { display: none; }
+  #alerts.closing { animation: panelOut .22s ease-in forwards; }
+  @keyframes panelOut { to { opacity: 0; transform: translateY(-4px); } }
+  #alerts .title { display: flex; justify-content: space-between; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #8fb3ff; padding-bottom: 4px; }
+  #alerts .title span:last-child { color: var(--muted); font-weight: 400; letter-spacing: 0; text-transform: none; }
+  .alert { display: flex; gap: 7px; padding: 3px 0; font-size: 12px; border-top: 1px solid rgba(255,255,255,.05); }
+  .alert .ago { flex: none; width: 30px; color: var(--muted); text-align: right; }
+  .alert .text { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .alert .kw { font-size: 10px; color: #8fb3ff; border: 1px solid rgba(143,179,255,.35); border-radius: 3px; padding: 0 3px; margin-right: 4px; }
+
+  #toasts { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+  #toasts:empty { display: none; }
+  .toast { background: var(--bg); border-left: 3px solid var(--accent); border-radius: 5px; padding: 5px 8px; font-size: 12px; animation: in .2s ease-out; }
+  .toast.join { border-color: var(--talk); }
+  .toast.leave { border-color: var(--bad); }
+  .toast.callsign { border-color: #4f8cff; background: rgba(20, 34, 68, 0.9); }
+  /* TeamSpeak pokes / messages */
+  .toast .t-title { font-weight: 600; margin-bottom: 1px; }
+  .toast .t-text { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .toast.msg-poke { border-color: #ff6b9a; background: rgba(60, 18, 34, 0.9); }
+  .toast.msg-poke .t-title { color: #ff9dbb; }
+  .toast.msg-private { border-color: #3fc1c9; background: rgba(12, 44, 48, 0.9); }
+  .toast.msg-private .t-title { color: #7fdde3; }
+  .toast.msg-channel, .toast.msg-server { border-color: #8a90a0; }
+  .toast.stolen { border-color: #c792ea; border-left-width: 4px; background: rgba(40, 22, 54, 0.92); }
+  .toast.stolen .t-title { color: #e0c2f5; }
+  .toast.friend { border-color: #3ee07a; background: rgba(14, 44, 26, 0.9); }
+  .toast.friend .t-title { color: #7ee8a6; }
+  .toast.out { opacity: 0; transition: opacity .4s; }
+  @keyframes in { from { opacity: 0; transform: translateY(-4px); } }
+</style>
+</head>
+<body>
+<div id="root">
+  <div id="panel">
+    <div class="edit-hint">Drag to move · scroll to resize (<span id="scalePct">100%</span>)<br>Press the edit hotkey again to lock</div>
+    <div id="content"></div>
+  </div>
+  <div id="alerts"></div>
+  <div id="toasts"></div>
+</div>
+
+<script>
+  const ICONS = {
+    micOff: '<svg viewBox="0 0 24 24" fill="none" stroke="#ff5c5c" stroke-width="2.4" stroke-linecap="round"><path d="M9 5a3 3 0 0 1 6 0v5M15 13.5A3 3 0 0 1 9 11V9"/><path d="M5 11a7 7 0 0 0 11.5 5.3M19 11a7 7 0 0 1-.4 2.3M12 18v3"/><path d="M3 3l18 18"/></svg>',
+    spkOff: '<svg viewBox="0 0 24 24" fill="none" stroke="#ff5c5c" stroke-width="2.4" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1"/><rect x="17" y="14" width="4" height="6" rx="1"/><path d="M3 3l18 18"/></svg>',
+    // Six-point sheriff's star with ball tips and a navy seal in the middle, like the LSSD badge, for channel
+    // commanders (deputies). The lettering is left out: it can't be read at this size.
+    sheriff: '<svg viewBox="0 0 24 24"><defs><linearGradient id="sheriffGold" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#f8de8e"/><stop offset=".55" stop-color="#dcb055"/><stop offset="1" stop-color="#a8781f"/></linearGradient></defs>' +
+      '<g fill="url(#sheriffGold)" stroke="#6b4c10" stroke-width=".7" stroke-linejoin="round">' +
+      '<polygon points="12,2 14.8,7.15 20.66,7 17.6,12 20.66,17 14.8,16.85 12,22 9.2,16.85 3.34,17 6.4,12 3.34,7 9.2,7.15"/>' +
+      '<circle cx="12" cy="1.5" r="1.1"/><circle cx="21.09" cy="6.75" r="1.1"/><circle cx="21.09" cy="17.25" r="1.1"/>' +
+      '<circle cx="12" cy="22.5" r="1.1"/><circle cx="2.91" cy="17.25" r="1.1"/><circle cx="2.91" cy="6.75" r="1.1"/></g>' +
+      '<circle cx="12" cy="12" r="3.9" fill="#1d2446" stroke="#f0cf73" stroke-width=".7"/>' +
+      '<circle cx="12" cy="12" r="1.9" fill="#efe4c4"/></svg>',
+  };
+
+  let cfg = {};
+  let state = null;
+  let whispers = []; // [{ clid, name, active }] from main, including ones lingering after they ended
+  const content = document.getElementById('content');
+  const toasts = document.getElementById('toasts');
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // From main: { dutySince (shift timer, null = off / off duty), panic: { at, who, where } | null, dismissKey }
+  let extras = {};
+  const duration = (ms) => {
+    const m = Math.max(0, Math.floor(ms / 60000));
+    return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+  };
+  function panicLine() {
+    const p = extras.panic;
+    if (!p) return '';
+    // Where first, so a long rank and name can't push it out of view; "(Bonus I)" and the like are dropped
+    const who = String(p.who || '').replace(/\s*\([^)]*\)/g, '').trim();
+    const what = (p.where ? `<b>${esc(p.where)}</b> · ` : '') + esc(who);
+    return `<div class="panic" title="${esc(extras.dismissKey || '')} to clear"><span class="p-label">Last panic</span>` +
+      `<span class="p-text">${what}</span><span class="p-ago">${Date.now() - p.at < 60000 ? 'just now' : `${duration(Date.now() - p.at)} ago`}</span></div>`;
+  }
+  // The shift timer and "ago" tick over
+  setInterval(() => { if (extras.dutySince || extras.panic) render(); }, 30000);
+
+  function row(cl, extraClass = '') {
+    const cls = ['row', extraClass];
+    if (cl.whisper) cls.push(cl.whisperEnded ? `whisper ended${cl.whisperFading ? ' fading' : ''}` : 'whisper');
+    else if (cl.talking) cls.push('talking');
+    if (cl.away) cls.push('away');
+    if (cl.isMe) cls.push('me');
+    const icons = [];
+    if (cl.inputMuted || cl.inputDisabled) icons.push(ICONS.micOff);
+    if (cl.outputMuted || cl.outputDisabled) icons.push(ICONS.spkOff);
+    if (cl.away) icons.push('<span class="tag">AFK</span>');
+    const badge = cl.commander ? `<span class="badge">${ICONS.sheriff}</span>` : '';
+    return `<div class="${cls.join(' ')}"><span class="dot"></span>${badge}<span class="name">${esc(cl.name)}</span><span class="icons">${icons.join('')}</span></div>`;
+  }
+
+  function render() {
+    if (!state || state.status !== 'connected') {
+      const cls = !state || state.status === 'connecting' ? 'connecting' : '';
+      content.innerHTML = `<div class="status ${cls}"><span class="dot"></span>${esc(state?.message || 'Connecting to TeamSpeak…')}</div>`;
+      return report();
+    }
+    if (!state.inServer) {
+      content.innerHTML = `<div class="status"><span class="dot"></span>Not connected to a TeamSpeak server</div>`;
+      return report();
+    }
+
+    // Whispers stay highlighted (faded) for the "keep for" time after they end, unless the person is talking normally
+    const whisperInList = cfg.whisperInList !== false;
+    const recent = new Map(whispers.map((w) => [w.clid, w]));
+    let list = state.clients.map((c) => {
+      const w = recent.get(c.clid);
+      const whisper = whisperInList && (c.whisper || (!!w && !c.talking));
+      const whisperEnded = whisper && !c.whisper && !w?.active;
+      return { ...c, whisper, whisperEnded, whisperFading: whisperEnded && !!w?.fading };
+    });
+    if (cfg.hideSelf) list = list.filter((c) => !c.isMe);
+    if (cfg.onlyTalking) list = list.filter((c) => c.talking || c.whisper);
+    // Same order as the TeamSpeak window: highest talk power first, then name
+    list.sort((a, b) =>
+      (cfg.talkingFirst ? b.talking - a.talking : 0) ||
+      (b.talkPower || 0) - (a.talkPower || 0) ||
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+
+    const max = Math.max(1, Number(cfg.maxRows) || 20);
+    const shown = list.slice(0, max);
+    let html = `<header><span class="ch">${esc(state.channel || 'Channel')}</span><span class="count">${state.clients.length}</span></header>`;
+    if (state.server && cfg.showServerName !== false) html += `<div class="server">${esc(state.server)}</div>`;
+    if (extras.dutySince) html += `<div class="shift">On duty ${duration(Date.now() - extras.dutySince)}</div>`;
+    const me = state.clients.find((c) => c.isMe);
+    if (extras.demoMuted || (cfg.mutedWarning !== false && me && (me.inputMuted || me.inputDisabled))) html += `<div class="muted-bar">${ICONS.micOff}Mic muted</div>`;
+    html += shown.map((c) => row(c)).join('');
+    if (list.length > max) html += `<div class="more">+${list.length - max} more</div>`;
+    if (!shown.length) html += `<div class="empty">${cfg.onlyTalking ? 'Nobody talking' : 'Nobody here'}</div>`;
+    const channelIds = new Set(state.clients.map((c) => c.clid));
+    const outside = whispers.filter((w) => !channelIds.has(w.clid));
+    if (whisperInList && outside.length) {
+      html += `<div class="section${outside.every((w) => w.fading) ? ' gone' : ''}">Whispering to you</div>`;
+      html += outside.map((w) => row({ ...w, whisper: true, whisperEnded: !w.active }, w.fading ? 'gone' : '')).join('');
+    }
+    // TAC tracker: TAC channels with more than the set number of people (busiest first)
+    if (cfg.tacTracker && state.tac?.length) {
+      html += `<div class="tac">${state.tac.map((t) => `<span class="tac-item" title="${t.count} people in ${esc(t.name)}">${esc(t.short || t.name)}<b>${t.count}</b></span>`).join('')}</div>`;
+    }
+    html += panicLine();
+    content.innerHTML = html;
+    report();
+  }
+
+  function report() {
+    requestAnimationFrame(() => window.ts.reportHeight(document.getElementById('root').getBoundingClientRect().height + 2));
+  }
+
+  // t: { kind, text, title?, seconds? }. The join/leave setting only covers channel-movement pop-ups.
+  function toast(t) {
+    if (cfg.showToasts === false && ['join', 'leave', 'move'].includes(t.kind)) return;
+    const el = document.createElement('div');
+    el.className = `toast ${t.kind || ''}`;
+    if (t.title) {
+      el.innerHTML = `<div class="t-title">${esc(t.title)}</div>` + (t.text ? `<div class="t-text">${esc(t.text)}</div>` : '');
+    } else {
+      el.textContent = t.text;
+    }
+    toasts.prepend(el);
+    while (toasts.children.length > 4) toasts.lastChild.remove();
+    report();
+    const ms = Math.max(2, t.seconds || 4) * 1000;
+    setTimeout(() => el.classList.add('out'), ms);
+    setTimeout(() => { el.remove(); report(); }, ms + 500);
+  }
+
+  // Callsign alert sounds, synthesised so no audio files are needed.
+  let audio;
+  const SOUNDS = {
+    // Two-tone radio chirp, like a priority tone
+    chirp: [[1250, 0, 0.09], [1650, 0.11, 0.14]],
+    // Three short MDT-style beeps
+    triple: [[1050, 0, 0.08], [1050, 0.13, 0.08], [1050, 0.26, 0.08]],
+    // Short siren "yelp" sweep, twice
+    yelp: [[[650, 1500], 0, 0.28], [[650, 1500], 0.32, 0.28]],
+    // Siren wail, up and down twice, for priority alerts
+    wail: [[[700, 1500], 0, 0.35], [[1500, 700], 0.35, 0.35], [[700, 1500], 0.7, 0.35], [[1500, 700], 1.05, 0.35]],
+    // Soft rising two-note ping (sine), for TeamSpeak pokes / messages
+    ping: { wave: 'sine', boost: 2, notes: [[988, 0, 0.12], [1319, 0.1, 0.2]] },
+    // Little ping: one bell-like "ding" that fades out (a quieter octave on top for shimmer)
+    ding: { wave: 'sine', boost: 2.4, decay: true, notes: [[1568, 0, 0.55], [3136, 0, 0.3, 0.3]] },
+  };
+  // notes: [frequency (or [from, to] sweep), start, duration, level?]; decay = struck like a bell, fading away
+  function playAlert({ sound, volume }) {
+    if (sound === 'off') return;
+    audio ||= new AudioContext();
+    const t0 = audio.currentTime + 0.02;
+    const def = SOUNDS[sound] || SOUNDS.chirp;
+    for (const [freq, start, dur, level = 1] of Array.isArray(def) ? def : def.notes) {
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = def.wave || 'square';
+      if (Array.isArray(freq)) {
+        osc.frequency.setValueAtTime(freq[0], t0 + start);
+        osc.frequency.exponentialRampToValueAtTime(freq[1], t0 + start + dur);
+      } else {
+        osc.frequency.setValueAtTime(freq, t0 + start);
+      }
+      const v = 0.25 * (def.boost || 1) * level * Math.max(0, Math.min(1, volume ?? 0.6)); // sine sounds quieter than square
+      gain.gain.setValueAtTime(0, t0 + start);
+      gain.gain.linearRampToValueAtTime(v, t0 + start + (def.decay ? 0.004 : 0.005));
+      if (def.decay) {
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + start + dur);
+      } else {
+        gain.gain.setValueAtTime(v, t0 + start + dur - 0.01);
+        gain.gain.linearRampToValueAtTime(0, t0 + start + dur);
+      }
+      osc.connect(gain).connect(audio.destination);
+      osc.start(t0 + start);
+      osc.stop(t0 + start + dur + 0.02);
+    }
+  }
+  window.ts.onAlert(playAlert);
+
+  window.ts.onConfig((c) => { cfg = c; render(); });
+  window.ts.onState((s) => { state = s; render(); });
+  window.ts.onWhispers((w) => { whispers = w; render(); });
+  window.ts.onExtras((x) => { extras = x || {}; render(); });
+  window.ts.onToast(toast);
+  window.ts.onEditMode((on) => { document.body.classList.toggle('edit', on); report(); });
+  // Recent-alerts panel (hotkey): last callsign / keyword / "(to you)" mentions with how long ago.
+  const alertsEl = document.getElementById('alerts');
+  let alertsPanel = { open: false, alerts: [] };
+  let alertsTick = null;
+  const ago = (t) => {
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    return s < 10 ? 'now' : s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`;
+  };
+  function renderAlerts() {
+    if (!alertsPanel.open) {
+      // fade out, then remove (unless it was reopened meanwhile)
+      if (alertsEl.innerHTML && !alertsEl.classList.contains('closing')) {
+        alertsEl.classList.add('closing');
+        setTimeout(() => {
+          alertsEl.classList.remove('closing');
+          if (!alertsPanel.open) { alertsEl.innerHTML = ''; report(); }
+        }, 220);
+      }
+      return;
+    } else {
+      alertsEl.classList.remove('closing');
+      const kind = alertsPanel.kind || 'alerts';
+      let title, rows, empty;
+      if (kind === 'radio') {
+        title = 'Radio log';
+        empty = 'No radio yet';
+        rows = (alertsPanel.radio || []).map((r) =>
+          `<div class="alert"><span class="ago">${ago(r.at)}</span><span class="text"><span class="src">${esc(r.source)}</span>${esc(r.text)}</span></div>`).join('');
+      } else if (kind === 'tac') {
+        title = "Who's in TAC";
+        empty = 'Nobody in the TAC channels';
+        rows = (alertsPanel.tac || []).map((t) =>
+          `<div class="tac-group"><div class="g-head">${esc(t.short || t.name)}<b>${t.count}</b></div><div class="g-names">${esc((t.people || []).join(', '))}</div></div>`).join('');
+      } else {
+        title = 'Recent alerts';
+        empty = 'No alerts yet';
+        rows = (alertsPanel.alerts || []).map((a) => {
+          const kw = a.keyword === '(to me)' ? 'to you' : a.keyword;
+          const text = a.line.replace(/^\[\d{1,2}:\d{2}:\d{2}\]\s*/, '').replace(/^\[!\]\s*/, '');
+          return `<div class="alert"><span class="ago">${ago(a.at)}</span><span class="text"><span class="kw">${esc(kw)}</span>${esc(text)}</span></div>`;
+        }).join('');
+      }
+      alertsEl.innerHTML = `<div class="title"><span>${title}</span><span>${esc(alertsPanel.hotkey || '')} to close</span></div>` +
+        (rows || `<div class="empty">${empty}</div>`);
+    }
+    report();
+  }
+  window.ts.onAlertsPanel((p) => {
+    alertsPanel = p;
+    clearInterval(alertsTick);
+    if (p.open) alertsTick = setInterval(renderAlerts, 1000); // keep "ago" ticking
+    renderAlerts();
+  });
+
+  window.ts.onScale((s) => { document.getElementById('scalePct').textContent = Math.round(s * 100) + '%'; report(); });
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,153 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+  /* Same palette as overlay.html, with a notepad-yellow accent */
+  :root {
+    --bg: rgba(14, 16, 22, 0.78);
+    --text: #e8eaf0;
+    --muted: #8a90a0;
+    --note: #f3d36b;
+    --accent: #2c9ae0;
+    --rule: rgba(255, 255, 255, 0.07);
+    --margin: rgba(230, 90, 90, 0.35);
+  }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
+  body { font: 13px/1.25 "Segoe UI", system-ui, sans-serif; color: var(--text); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  #root {
+    position: relative; box-sizing: border-box; height: 100%; display: flex; flex-direction: column;
+    background: var(--bg); border-radius: 8px; border: 1px solid rgba(255,255,255,.06); border-top: 3px solid var(--note);
+  }
+  body.edit #root { outline: 2px dashed var(--accent); outline-offset: -2px; }
+  .title { display: flex; align-items: baseline; gap: 8px; padding: 5px 8px 4px; flex: none;
+    font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--note); }
+  body.edit #root, body.edit textarea { cursor: move; }
+  .hint { flex: 1; min-width: 0; font-size: 10px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--accent);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #clear { flex: none; font: 600 10px/1.4 "Segoe UI", system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--muted); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 4px;
+    padding: 0 7px; cursor: pointer; outline: none; }
+  #clear:hover:not(:disabled) { color: var(--note); border-color: rgba(243,211,107,.4); }
+  #clear:disabled { opacity: .35; cursor: default; }
+  #clear.undo { color: var(--note); border-color: rgba(243,211,107,.4); }
+  body.edit #clear { display: none; }
+  /* Ruled lines that scroll with the text, and a margin line down the left like a notepad */
+  textarea {
+    flex: 1; min-height: 0; margin: 0; padding: 0 8px 6px 16px; border: 0; outline: 0; resize: none;
+    color: var(--text); font: 13px/20px "Segoe UI", system-ui, sans-serif; text-shadow: inherit;
+    background-color: transparent;
+    background-image:
+      linear-gradient(to right, transparent 9px, var(--margin) 9px, var(--margin) 10px, transparent 10px),
+      repeating-linear-gradient(to bottom, transparent 0, transparent 19px, var(--rule) 19px, var(--rule) 20px);
+    background-attachment: local;
+    caret-color: var(--note);
+  }
+  textarea::placeholder { color: var(--muted); }
+  textarea[readonly] { caret-color: transparent; }
+  textarea::-webkit-scrollbar { width: 8px; }
+  textarea::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 4px; }
+  textarea::-webkit-scrollbar-track { background: transparent; }
+  /* Corner grip for resizing, only in move mode */
+  .grip { display: none; position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize;
+    background: linear-gradient(135deg, transparent 50%, var(--accent) 50%, var(--accent) 60%, transparent 60%,
+      transparent 70%, var(--accent) 70%, var(--accent) 80%, transparent 80%);
+    border-bottom-right-radius: 8px; }
+  body.edit .grip { display: block; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="title">Notes<span class="hint" id="hint"></span><button id="clear" type="button">Clear</button></div>
+  <textarea id="text" data-nodrag spellcheck="false" maxlength="20000"></textarea>
+  <div class="grip" data-resize></div>
+</div>
+
+<script>
+  // Always clickable: with the game's cursor up, click in and type; the game's cursor key hands the keyboard back.
+  // In move mode the whole box drags instead, and the corner resizes it.
+  // Saved to the settings file half a second after you stop typing, so it survives a restart.
+  const text = document.getElementById('text');
+  const hint = document.getElementById('hint');
+  let loaded = false;
+  let pending = false;
+  let saveTimer = null;
+  let scale = 1;
+  let edit = false;
+
+  const flush = () => {
+    clearTimeout(saveTimer);
+    if (!pending) return;
+    pending = false;
+    window.ts.saveNotepad(text.value);
+  };
+  text.addEventListener('input', () => {
+    pending = true;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flush, 500);
+    render();
+  });
+  text.addEventListener('blur', flush);
+
+  // Stop typing and give the keyboard back to the game
+  const handBack = () => {
+    flush();
+    text.blur();
+    window.ts.releaseNotepad();
+  };
+  // Your in-game cursor key (F3 by default) while the notepad has the keyboard hands it back
+  let cursorKey = 'F3';
+  document.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== cursorKey.toLowerCase()) return;
+    e.preventDefault();
+    handBack();
+  });
+
+  // Clear, then Undo for a few seconds in case it was a misclick
+  const clearBtn = document.getElementById('clear');
+  let undoText = null;
+  let undoTimer = null;
+  clearBtn.addEventListener('click', () => {
+    clearTimeout(undoTimer);
+    if (undoText !== null) {
+      text.value = undoText;
+      undoText = null;
+    } else {
+      undoText = text.value;
+      text.value = '';
+      undoTimer = setTimeout(() => { undoText = null; render(); }, 5000);
+    }
+    pending = true;
+    handBack(); // saves straight away; clicking the button mustn't leave the game without its keyboard
+    render();
+  });
+
+  function render() {
+    clearBtn.textContent = undoText !== null ? 'Undo' : 'Clear';
+    clearBtn.classList.toggle('undo', undoText !== null);
+    clearBtn.disabled = undoText === null && !text.value;
+    text.readOnly = edit;
+    text.toggleAttribute('data-nodrag', !edit); // in move mode, clicking the text drags the box
+    text.placeholder = edit ? '' : 'Click here to type your notes…';
+    hint.textContent = edit ? `drag to move · scroll to zoom (${Math.round(scale * 100)}%) · corner to resize` : '';
+  }
+
+  // Settings are resent whenever they're saved; only take the text when it can't clobber what you're typing
+  window.ts.onConfig((cfg) => {
+    cursorKey = (cfg.gameCursorKey || 'F3').trim() || 'F3';
+    if (!loaded || (!pending && document.activeElement !== text)) text.value = cfg.notepadText || '';
+    loaded = true;
+    render();
+  });
+  window.ts.onEditMode((on) => {
+    edit = on;
+    document.body.classList.toggle('edit', on);
+    if (on) { flush(); text.blur(); }
+    render();
+  });
+  window.ts.onScale((s) => { scale = s; render(); });
+  render();
+</script>
+</body>
+</html>

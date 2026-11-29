@@ -1,0 +1,837 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>TS Overlay Settings</title>
+<style>
+  :root {
+    --bg: #15171c; --panel: #1b1e25; --line: #262a33; --input: #0e1015;
+    --text: #e8eaf0; --soft: #c3c7d2; --muted: #8a90a0; --accent: #2c9ae0; --ok: #3ee07a;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+
+  .layout { flex: 1; display: flex; min-height: 0; }
+  nav { width: 170px; flex: none; padding: 16px 10px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+  nav h1 { font-size: 15px; margin: 0 8px 12px; }
+  nav button { all: unset; cursor: pointer; padding: 7px 10px; border-radius: 6px; color: var(--soft); }
+  nav button:hover { background: #20242c; }
+  nav button.active { background: #22303d; color: #fff; box-shadow: inset 2px 0 0 var(--accent); }
+
+  /* Settings search */
+  #settingsSearch { margin: 0 2px 10px; width: auto; background: var(--input); color: inherit; border: 1px solid #2c303a; border-radius: 6px;
+    padding: 6px 8px; font: inherit; font-size: 12px; outline: none; }
+  #settingsSearch:focus { border-color: var(--accent); }
+  .sr { all: unset; display: block; cursor: pointer; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); margin-bottom: 6px; width: 100%; box-sizing: border-box; }
+  .sr:hover, .sr:focus-visible { border-color: var(--accent); }
+  .sr b { display: block; font-weight: 600; color: var(--text); }
+  .sr span { font-size: 12px; color: var(--muted); }
+  .sr mark { background: rgba(44,154,224,.35); color: inherit; border-radius: 2px; }
+  /* The option a search result jumps to, highlighted for a moment */
+  .found { animation: found 1.8s ease-out; border-radius: 5px; }
+  @keyframes found { 0%, 40% { background: rgba(44,154,224,.28); box-shadow: 0 0 0 4px rgba(44,154,224,.28); } 100% { background: transparent; box-shadow: none; } }
+
+  main { flex: 1; overflow-y: auto; padding: 18px 22px 24px; }
+  section { display: none; }
+  section.active { display: block; }
+  section > h2 { font-size: 17px; margin: 0 0 4px; }
+  section > .intro { color: var(--muted); margin: 0 0 14px; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+  .card h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  label { display: block; margin: 7px 0; }
+  .field { display: flex; align-items: center; gap: 8px; }
+  .field > span:first-child { width: 150px; flex: none; color: var(--soft); }
+  .check { display: flex; gap: 8px; align-items: center; }
+  input[type=text], input[type=password], input[type=number], select, textarea { flex: 1; min-width: 0; background: var(--input); color: inherit; border: 1px solid #2c303a; border-radius: 5px; padding: 6px 8px; font: inherit; }
+  input[type=number] { max-width: 90px; }
+  input[type=range] { flex: 1; }
+  .val { width: 40px; text-align: right; color: var(--muted); }
+  .help { color: var(--muted); font-size: 12px; margin: 2px 0 6px; }
+  code { background: #0e1015; padding: 0 4px; border-radius: 3px; }
+
+  /* Options that only matter when their on/off switch is on */
+  .dep.off { opacity: .4; pointer-events: none; }
+
+  details { margin-top: 4px; }
+  summary { cursor: pointer; color: var(--soft); padding: 4px 0; user-select: none; }
+  summary:hover { color: #fff; }
+
+  button.btn { background: var(--accent); color: #fff; border: 0; border-radius: 5px; padding: 7px 16px; font: inherit; cursor: pointer; }
+  button.ghost { background: #2c303a; color: var(--text); border: 0; border-radius: 5px; padding: 6px 12px; font: inherit; cursor: pointer; }
+
+  footer { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 22px; border-top: 1px solid var(--line); background: #13151a; }
+  #msg { color: var(--ok); font-size: 12px; }
+
+  /* Dark scrollbars to match the theme */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2c303a; border-radius: 5px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: #3a3f4b; }
+
+  /* What's new: grows to fit, so everything shows when there's room and the page scrolls when there isn't */
+  .cl-entry + .cl-entry { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+  .cl-head { display: flex; align-items: center; gap: 8px; }
+  .cl-tag { font-size: 10px; font-weight: 600; color: var(--ok); border: 1px solid rgba(62,224,122,.4); border-radius: 3px; padding: 0 5px; }
+  .cl-tag.beta { color: #c792ea; border-color: rgba(199,146,234,.45); margin-right: 4px; }
+  /* TAC tracker: one tick per tactical channel */
+  .tac-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 18px; margin: 10px 0 4px; }
+  .tac-group-title { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .tac-group label.check { margin: 2px 0; }
+  .cl-date { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .cl-entry ul { margin: 6px 0 0; padding-left: 18px; color: var(--soft); }
+  .cl-entry li + li { margin-top: 3px; }
+  /* Grouped entries: Added / Changed / Fixed / Removed */
+  .cl-group { margin-top: 7px; }
+  .cl-group ul { margin-top: 3px; }
+  .cl-kind { font-size: 11px; font-weight: 600; text-transform: capitalize; }
+  .cl-kind.added { color: #5fd08a; }
+  .cl-kind.changed { color: #7cb8e6; }
+  .cl-kind.fixed { color: #e8b46a; }
+  .cl-kind.removed { color: #e77b7b; }
+  /* Changes with an example: a feature title, what it does, where to find it, a picture and/or "Show me" */
+  .cl-entry li.cl-rich { list-style: none; margin-left: -18px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.05); }
+  .cl-entry li.cl-rich:first-child { border-top: 0; }
+  .cl-rich-body { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-start; }
+  .cl-rich-text { flex: 1 1 220px; min-width: 0; }
+  .cl-rich-title { display: block; color: var(--text); font-weight: 600; margin-bottom: 1px; }
+  .cl-how { margin-top: 4px; font-size: 11.5px; color: var(--muted); }
+  .cl-entry kbd { font: 11px Consolas, monospace; background: #262a33; border: 1px solid #3a3f4b; border-radius: 3px; padding: 0 4px; color: var(--text); white-space: nowrap; }
+  .cl-demo { margin-top: 6px; font: 600 11.5px "Segoe UI", system-ui, sans-serif; color: #5ab4ff; background: rgba(44,154,224,.12);
+    border: 1px solid rgba(44,154,224,.4); border-radius: 5px; padding: 2px 10px; cursor: pointer; }
+  .cl-demo:hover { background: rgba(44,154,224,.22); }
+  .cl-demo.inline { margin: 0 0 0 6px; padding: 0 8px; vertical-align: 1px; }
+  /* The example pictures: the overlay's own look, in miniature */
+  .cl-ex { flex: 0 0 220px; background: #2e3a2e; border-radius: 8px; padding: 7px; font-size: 12px; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+  .cl-ex .lbl { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: #8a9a8a; margin-bottom: 4px; text-shadow: none; }
+  .cl-ex .ov { background: rgba(14,16,22,.85); border-radius: 7px; padding: 6px; border: 1px solid rgba(255,255,255,.06); color: #e8eaf0; }
+  .cl-ex .hdr { display: flex; font-weight: 600; padding: 0 3px 4px; border-bottom: 1px solid rgba(255,255,255,.08); margin-bottom: 3px; }
+  .cl-ex .hdr span:last-child { margin-left: auto; color: #8a90a0; font-weight: 400; font-size: 11px; }
+  .cl-ex .srv { color: #8a90a0; font-size: 10.5px; padding: 0 3px 3px; }
+  .cl-ex .row { display: flex; align-items: center; gap: 6px; padding: 2px 4px; }
+  .cl-ex .dot { width: 8px; height: 8px; border-radius: 50%; background: #4a4f5c; flex: none; }
+  .cl-ex .dot.on { background: #3ee07a; box-shadow: 0 0 6px #3ee07a; }
+  .cl-ex .tac { display: flex; gap: 4px; padding: 5px 3px 1px; margin-top: 3px; border-top: 1px solid rgba(255,255,255,.08); }
+  .cl-chip { font-size: 10.5px; font-weight: 700; color: #ff7b7b; background: rgba(255,92,92,.12); border: 1px solid rgba(255,92,92,.45); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  .cl-chip b { color: #fff; margin-left: 4px; }
+  .cl-ex .toast { margin-top: 5px; background: rgba(54,16,16,.92); border-left: 3px solid #ff5c5c; border-radius: 5px; padding: 4px 7px; font-size: 11.5px; color: #ff9d9d; font-weight: 600; }
+  .cl-ex .muted { margin: 0 0 3px; padding: 2px 6px; border-radius: 5px; font-weight: 700; font-size: 11px; background: rgba(220,50,50,.85); color: #fff; }
+  .cl-ex .shift { color: #3ee07a; font-size: 10.5px; padding: 0 3px 3px; }
+  .cl-ex .panic { display: flex; gap: 5px; font-size: 10.5px; padding: 4px 3px 0; margin-top: 3px; border-top: 1px solid rgba(255,255,255,.08); white-space: nowrap; }
+  .cl-ex .panic .l { color: #ff7b7b; font-weight: 700; }
+  .cl-ex .panic .a { margin-left: auto; color: #8a90a0; }
+  .cl-ex .panel { margin-top: 5px; background: rgba(14,16,22,.85); border-radius: 7px; border-left: 3px solid #4f8cff; padding: 5px 7px; color: #e8eaf0; }
+  .cl-ex .panel .pt { font-size: 9.5px; font-weight: 600; letter-spacing: .06em; color: #8fb3ff; margin-bottom: 3px; }
+  .cl-ex .panel .pl { font-size: 11px; padding: 2px 0; border-top: 1px solid rgba(255,255,255,.05); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cl-ex .panel .pl i { font-style: normal; color: #8a90a0; margin-right: 5px; }
+  .cl-ex .panel .src { font-size: 9.5px; color: #7fdde3; border: 1px solid rgba(127,221,227,.35); border-radius: 3px; padding: 0 3px; margin-right: 4px; }
+  .cl-ex .plate { background: rgba(14,16,22,.9); border-left: 3px solid #c792ea; border-radius: 7px; padding: 6px 8px; color: #e8eaf0; }
+  .cl-ex .plate .pt { font-size: 10px; font-weight: 600; letter-spacing: .06em; color: #c792ea; margin-bottom: 4px; }
+  .cl-ex .plate .in { font: 700 13px Consolas, monospace; letter-spacing: .08em; border: 1px solid rgba(199,146,234,.45); border-radius: 4px; padding: 3px 6px; background: rgba(255,255,255,.06); }
+  .cl-ex .plate .hit { color: #ff7b7b; font-weight: 700; font-size: 11px; margin-top: 4px; }
+  .cl-ex .plate .car { display: flex; gap: 6px; font-size: 11px; font-weight: 600; }
+  .cl-ex .plate .car span { margin-left: auto; font: 700 10px Consolas, monospace; color: #10131a; background: #e8eaf0; border-radius: 3px; padding: 0 4px; text-shadow: none; }
+  .cl-older { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+  .cl-older > summary { cursor: pointer; color: var(--soft); font-size: 12px; user-select: none; }
+  .cl-older > summary:hover { color: var(--text); }
+  .cl-older[open] > summary { margin-bottom: 4px; }
+  .cl-older > .cl-entry:first-of-type { border-top: 0; margin-top: 6px; padding-top: 0; }
+  #dirty { color: var(--muted); font-size: 12px; }
+  /* Getting started (new users) */
+  .card.setup { border-color: rgba(44,154,224,.5); }
+  .card.setup h3 { color: #5ab4ff; }
+  .setup-steps { list-style: none; margin: 0 0 10px; padding: 0; }
+  .setup-steps li { display: flex; gap: 8px; padding: 4px 0; font-size: 13px; color: var(--soft); }
+  .setup-steps li .mark { flex: none; width: 14px; color: var(--muted); font-weight: 700; }
+  .setup-steps li.done { color: var(--muted); }
+  .setup-steps li.done .mark { color: var(--ok); }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav id="tabs">
+    <h1>TS3 Overlay</h1>
+    <input id="settingsSearch" type="search" placeholder="Search settings (Ctrl+F)" autocomplete="off" spellcheck="false">
+    <button data-tab="overlay">Overlay</button>
+    <button data-tab="whispers">Whispers</button>
+    <button data-tab="alerts">Callsign alerts</button>
+    <button data-tab="priority">Priority alerts</button>
+    <button data-tab="stolen">Stolen vehicles</button>
+    <button data-tab="messages">Messages</button>
+    <button data-tab="hotkeys">Hotkeys</button>
+    <button data-tab="startup">Startup</button>
+    <button data-tab="connection">Connection</button>
+    <button data-tab="about">About</button>
+  </nav>
+
+  <main>
+    <!-- Search results (shown while there's something in the search box) -->
+    <section id="tab-search">
+      <h2>Search</h2>
+      <p class="intro" id="searchIntro"></p>
+      <div id="searchResults"></div>
+    </section>
+
+    <!-- Overlay -->
+    <section id="tab-overlay">
+      <h2>Overlay</h2>
+      <p class="intro">How the channel list looks. Tip: in move mode you can drag any box and scroll over it to resize it.</p>
+      <div class="card setup" id="setupCard" hidden>
+        <h3>Getting started</h3>
+        <ol class="setup-steps" id="setupSteps"></ol>
+        <button class="btn" id="setupDoneBtn" type="button">Got it</button>
+      </div>
+      <div class="card" id="fullscreenWarn" hidden style="border-color: rgba(255,179,71,.5)">
+        <h3 style="color:#ffb347">FiveM is in exclusive fullscreen</h3>
+        <p class="help" style="margin:0">Nothing can be shown over the game in that mode, so you won't see the overlay while playing. In FiveM, go to Settings → Graphics → Screen Type and pick <b>Windowed Borderless</b>.</p>
+      </div>
+      <div class="card">
+        <h3>Appearance</h3>
+        <label class="field"><span>Size</span><input id="scale" type="range" min="0.5" max="2.5" step="0.05"><span class="val" id="scaleVal"></span></label>
+        <label class="field"><span>Opacity</span><input id="opacity" type="range" min="0.3" max="1" step="0.05"><span class="val" id="opacityVal"></span></label>
+        <label class="field"><span>Width (px)</span><input id="width" type="number" min="160" max="800"></label>
+        <label class="field"><span>Max names shown</span><input id="maxRows" type="number" min="1" max="200"></label>
+      </div>
+      <div class="card">
+        <h3>Channel list</h3>
+        <label class="check"><input id="showServerName" type="checkbox"> Show the server name</label>
+        <label class="check"><input id="hideSelf" type="checkbox"> Hide myself</label>
+        <label class="check"><input id="talkingFirst" type="checkbox"> Move people who are talking to the top</label>
+        <label class="check"><input id="onlyTalking" type="checkbox"> Only show people who are talking</label>
+        <label class="check"><input id="showToasts" type="checkbox"> Pop-ups when someone joins or leaves my channel</label>
+        <label class="check"><input id="mutedWarning" type="checkbox"> Red "Mic muted" bar while my TeamSpeak mic is muted</label>
+        <label class="check"><input id="shiftTimer" type="checkbox"> Shift timer: how long I've been on duty, under the server name</label>
+        <p class="help">On duty means a callsign in your TeamSpeak name and no [OFF]. It carries on if the overlay restarts, and starts again after 30 minutes off duty or off TeamSpeak.</p>
+        <label class="check"><input id="lastPanic" type="checkbox"> Keep the last panic alarm under the channel list</label>
+        <p class="help">Who and where, and how long ago. It goes after 30 minutes, or when you press the dismiss hotkey.
+          <button class="ghost" id="testPanicLine" type="button">Show a test</button></p>
+      </div>
+      <div class="card">
+        <h3>TAC tracker</h3>
+        <label class="check"><input id="tacTracker" type="checkbox"> Show busy TAC channels under the channel list</label>
+        <label class="field"><span>Show when more than</span><input id="tacMin" type="number" min="0" max="50" style="width:70px"><span class="val" style="width:auto">people</span></label>
+        <div id="tacList" class="tac-list"></div>
+        <p class="help">Tick the channels you want to keep an eye on. A busy one shows as a small red marker under the channel list with how many are in it.</p>
+        <div class="dep" data-dep="tacTracker">
+          <label class="check"><input id="tacAlert" type="checkbox"> Sound and pop-up when one gets busy</label>
+          <label class="field dep" data-dep="tacAlert"><span>Sound</span>
+            <select id="tacAlertSound">
+              <option value="triple">Triple beep</option>
+              <option value="chirp">Radio chirp</option>
+              <option value="ping">Soft ping</option>
+              <option value="ding">Little ping</option>
+              <option value="off">No sound</option>
+            </select>
+            <button class="ghost" id="testTacAlert" type="button">Test</button>
+          </label>
+        </div>
+        <p class="help">The "who's in TAC" hotkey (Hotkeys tab) lists who is in the ticked channels.</p>
+      </div>
+      <div class="card">
+        <h3>Notepad</h3>
+        <label class="check"><input id="notepad" type="checkbox"> Show the notepad</label>
+        <div class="dep" data-dep="notepad">
+          <label class="field"><span>Text size</span><input id="notepadScale" type="range" min="0.5" max="2.5" step="0.05"><span class="val" id="notepadScaleVal"></span></label>
+          <label class="field"><span>Game cursor key</span><input id="gameCursorKey" type="text"></label>
+          <p class="help">With your cursor showing in game, click the notepad to type in it. Pressing your game cursor key stops typing and goes back to the game. Move it and resize it from its corner in move mode. Your notes are saved as you type.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Whispers -->
+    <section id="tab-whispers">
+      <h2>Whispers</h2>
+      <p class="intro">How whispers to you are shown.</p>
+      <div class="card">
+        <label class="check"><input id="whisperInList" type="checkbox"> Highlight whispers in the channel list</label>
+        <label class="check"><input id="whisperPopup" type="checkbox"> Separate whisper pop-up</label>
+        <label class="field dep" data-dep="whisperPopup"><span>Pop-up size</span><input id="whisperScale" type="range" min="0.5" max="2.5" step="0.05"><span class="val" id="whisperScaleVal"></span></label>
+        <label class="field"><span>Keep shown for (sec)</span><input id="whisperLinger" type="number" min="0" max="30"></label>
+        <p class="help">How long a whisper stays up after it ends, before fading out.</p>
+      </div>
+      <div class="card">
+        <h3>Recent whispers box</h3>
+        <label class="check"><input id="whisperHistory" type="checkbox"> Show the "Recent whispers" box</label>
+        <div class="dep" data-dep="whisperHistory">
+          <label class="field"><span>People listed</span><input id="historyCount" type="number" min="1" max="30"></label>
+          <label class="field"><span>Box size</span><input id="historyScale" type="range" min="0.5" max="2.5" step="0.05"><span class="val" id="historyScaleVal"></span></label>
+          <label class="field"><span>Hide after (sec)</span><input id="historySeconds" type="number" min="0" max="600"></label>
+          <p class="help">0 keeps it on screen. Otherwise it stays hidden until you press its hotkey (Hotkeys tab), then hides again after this long.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Callsign alerts -->
+    <section id="tab-alerts">
+      <h2>Callsign alerts</h2>
+      <p class="intro">Beeps when your callsign or name comes up in the in-game chat. <span id="chatStatus"></span></p>
+      <div class="card">
+        <label class="check"><input id="callsignAlerts" type="checkbox"> <b>Callsign alerts on</b></label>
+      </div>
+      <div class="dep" data-dep="callsignAlerts">
+        <div class="card">
+          <h3>What to listen for</h3>
+          <label class="field"><span>Callsign</span><input id="callsign" type="text" placeholder="Auto from TeamSpeak name"></label>
+          <p class="help" id="callsignHelp"></p>
+          <label class="field"><span>Also alert on</span><input id="callsignExtra" type="text" placeholder="e.g. 2L, Mireles"></label>
+          <p class="help">Extra words, separated by commas.</p>
+          <label class="check"><input id="alertSpokenTo" type="checkbox"> When someone speaks to me directly ("… (to Gaspar Mireles): …")</label>
+        </div>
+        <div class="card">
+          <h3>Sound &amp; pop-up</h3>
+          <label class="field"><span>Sound</span>
+            <select id="alertSound">
+              <option value="chirp">Radio chirp</option>
+              <option value="triple">Triple beep</option>
+              <option value="yelp">Siren yelp</option>
+              <option value="ping">Soft ping</option>
+            </select>
+            <button class="ghost" id="test" type="button">Test</button>
+          </label>
+          <label class="field"><span>Volume</span><input id="alertVolume" type="range" min="0" max="1" step="0.05"><span class="val" id="alertVolumeVal"></span></label>
+          <label class="field"><span>Cooldown (sec)</span><input id="alertCooldown" type="number" min="0" max="60"></label>
+          <label class="check"><input id="alertPopup" type="checkbox"> Also show the chat line as a pop-up</label>
+        </div>
+        <div class="card">
+          <h3>Recent alerts panel</h3>
+          <p class="help">Shows your latest alerts under the channel list when you press its hotkey (set on the Hotkeys tab).</p>
+          <label class="field"><span>Alerts listed</span><input id="alertsPanelCount" type="number" min="1" max="30"></label>
+          <label class="field"><span>Stays open for (sec)</span><input id="alertsPanelSeconds" type="number" min="2" max="120"></label>
+          <button class="ghost" id="showAlerts" type="button">Show it now</button>
+        </div>
+        <div class="card">
+          <details>
+            <summary>Advanced matching</summary>
+            <label class="check"><input id="phoneticCallsigns" type="checkbox"> Match phonetic callsigns ("2 Lincoln 51", "2-L-51" for 2L51)</label>
+            <label class="check"><input id="shortCallsigns" type="checkbox"> Match without the leading number ("Lincoln 51" for 2L51)</label>
+            <label class="check"><input id="ignoreOwnMessages" type="checkbox"> Ignore messages I send myself</label>
+            <label class="field"><span>My character names</span><input id="characterName" type="text" placeholder="Auto from TeamSpeak name"></label>
+            <p class="help" id="charHelp"></p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Priority alerts -->
+    <section id="tab-priority">
+      <h2>Priority alerts</h2>
+      <p class="intro">A red box and siren when an urgent phrase comes over the radio. Only while you're on duty (a callsign in your TeamSpeak name, not [OFF]), and never for your own radio calls.</p>
+      <div class="card">
+        <label class="check"><input id="priorityAlerts" type="checkbox"> <b>Priority alerts on</b></label>
+      </div>
+      <div class="dep" data-dep="priorityAlerts">
+        <div class="card">
+          <h3>What to listen for</h3>
+          <label class="field"><span>Phrases</span><input id="priorityPhrases" type="text"></label>
+          <p class="help">Separated by commas. Whole words, any upper/lower case.</p>
+          <label class="field"><span>Radio channels</span><input id="priorityChannels" type="text" placeholder="Any channel"></label>
+          <p class="help">The "CH:" part of radio lines, separated by commas (e.g. <code>BASE, TAC-1</code>). Leave blank for every channel.</p>
+          <label class="check"><input id="priorityHQ" type="checkbox"> Also HQ messages</label>
+          <label class="check"><input id="priorityPanic" type="checkbox"> Panic alarms (no sound, the game plays its own)</label>
+        </div>
+        <div class="card">
+          <h3>The red box</h3>
+          <label class="field"><span>Sound</span>
+            <select id="prioritySound">
+              <option value="wail">Siren wail</option>
+              <option value="yelp">Siren yelp</option>
+              <option value="triple">Triple beep</option>
+              <option value="chirp">Radio chirp</option>
+              <option value="off">No sound</option>
+            </select>
+            <button class="ghost" id="testPriority" type="button">Show a test alert</button>
+          </label>
+          <label class="field"><span>Stays for (sec)</span><input id="prioritySeconds" type="number" min="3" max="120"></label>
+          <label class="field"><span>Repeat cooldown (sec)</span><input id="priorityCooldown" type="number" min="0" max="600"></label>
+          <p class="help">The same phrase won't alert again within this time, so several units repeating it only alerts you once.</p>
+          <label class="field"><span>Box size</span><input id="priorityScale" type="range" min="0.5" max="2.5" step="0.05"><span class="val" id="priorityScaleVal"></span></label>
+          <p class="help">Move it in move mode. The dismiss hotkey is on the Hotkeys tab. Volume follows the callsign alert volume.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Stolen vehicles -->
+    <section id="tab-stolen">
+      <h2>Stolen vehicles</h2>
+      <p class="intro">Lists stolen plate reports from dispatch, with the vehicle, who reported it and their phone number. They're kept if the game or overlay restarts.</p>
+      <div class="card">
+        <label class="check"><input id="stolenBox" type="checkbox"> Show the "Stolen vehicles" box</label>
+        <label class="check"><input id="stolenSpotted" type="checkbox"> Alert when a stolen plate turns up in chat</label>
+        <p class="help">If a plate from the list is mentioned later (a plate check, a radio call, an ANPR hit), you get an alert with your callsign alert sound and it flashes in the box. Not for your own messages.</p>
+        <div class="dep" data-dep="stolenBox">
+          <label class="field"><span>Keep reports for (min)</span><input id="stolenMinutes" type="number" min="1" max="1440"></label>
+          <label class="field"><span>Reports listed</span><input id="stolenCount" type="number" min="1" max="30"></label>
+          <label class="field"><span>Box size</span><input id="stolenScale" type="range" min="0.5" max="2.5" step="0.05"><span class="val" id="stolenScaleVal"></span></label>
+          <button class="ghost" id="testStolen" type="button">Show a test report</button>
+          <button class="ghost" id="testStolenSpotted" type="button">Test a plate alert</button>
+          <p class="help">The box appears when there's a report and hides once they've all expired. Move it in move mode.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Messages -->
+    <section id="tab-messages">
+      <h2>Messages</h2>
+      <p class="intro">TeamSpeak pokes and messages as pop-ups on the overlay. Pokes and private messages also go in Recent alerts.</p>
+      <div class="card">
+        <h3>Show</h3>
+        <label class="check"><input id="showPokes" type="checkbox"> Pokes</label>
+        <label class="check"><input id="showPrivateMessages" type="checkbox"> Private messages</label>
+        <label class="check"><input id="showChannelMessages" type="checkbox"> Channel chat</label>
+        <label class="check"><input id="showServerMessages" type="checkbox"> Server chat</label>
+        <label class="check"><input id="friendAlerts" type="checkbox"> When a TeamSpeak friend connects</label>
+        <p class="help">Friends are the people marked as Friend in your TeamSpeak contacts. Only on the server you're on.</p>
+      </div>
+      <div class="card">
+        <label class="field"><span>On screen for (sec)</span><input id="messageSeconds" type="number" min="2" max="60"></label>
+        <label class="field"><span>Sound</span>
+          <select id="messageSound">
+            <option value="off">None (TeamSpeak plays its own)</option>
+            <option value="ping">Soft ping</option>
+            <option value="chirp">Radio chirp</option>
+            <option value="triple">Triple beep</option>
+            <option value="yelp">Siren yelp</option>
+          </select>
+          <button class="ghost" id="testMessage" type="button">Test</button>
+        </label>
+      </div>
+    </section>
+
+    <!-- Hotkeys -->
+    <section id="tab-hotkeys">
+      <h2>Hotkeys</h2>
+      <p class="intro">Work anywhere, including in game. Format: <code>Alt+Shift+T</code>, <code>CommandOrControl+F9</code>.</p>
+      <div class="card">
+        <label class="field"><span>Show / hide overlay</span><input id="hotkeyToggle" type="text"></label>
+        <label class="field"><span>Move mode</span><input id="hotkeyEdit" type="text"></label>
+        <label class="field"><span>Recent alerts</span><input id="hotkeyAlerts" type="text"></label>
+        <label class="field"><span>Recent whispers box</span><input id="hotkeyHistory" type="text"></label>
+        <label class="field"><span>Notepad</span><input id="hotkeyNotepad" type="text"></label>
+        <label class="field"><span>Stolen vehicles box</span><input id="hotkeyStolen" type="text"></label>
+        <label class="field"><span>Dismiss priority alert</span><input id="hotkeyDismiss" type="text"></label>
+        <label class="field"><span>Who's in TAC</span><input id="hotkeyTac" type="text"></label>
+        <label class="field"><span>Radio log</span><input id="hotkeyRadio" type="text"></label>
+        <label class="field"><span>Plate check</span><input id="hotkeyPlate" type="text"></label>
+        <p class="help">Plate check opens a small box to type a plate into, checked against the stolen vehicles list. Enter or Esc closes it and goes back to the game.</p>
+      </div>
+    </section>
+
+    <!-- Startup -->
+    <section id="tab-startup">
+      <h2>Startup</h2>
+      <p class="intro">When the overlay runs and appears.</p>
+      <div class="card">
+        <label class="check"><input id="startWithWindows" type="checkbox"> Start with Windows (runs quietly in the tray)</label>
+        <label class="check"><input id="onlyWithFiveM" type="checkbox"> Only show the overlay while FiveM is running</label>
+      </div>
+    </section>
+
+    <!-- Connection -->
+    <section id="tab-connection">
+      <h2>Connection</h2>
+      <p class="intro">How the overlay talks to TeamSpeak. You normally don't need to change anything here.</p>
+      <div class="card">
+        <label class="field"><span>API key</span><input id="apiKey" type="password" placeholder="Auto-detect from TeamSpeak"><button class="ghost" id="show" type="button">Show</button></label>
+        <p class="help" id="keyHelp">Leave blank to read it automatically from TeamSpeak (Tools → Options → Addons → ClientQuery → Settings).</p>
+        <label class="field"><span>Host</span><input id="host" type="text"></label>
+        <label class="field"><span>Port</span><input id="port" type="number"></label>
+        <p class="help">Leave as 127.0.0.1 / 25639 unless you changed it in TeamSpeak.</p>
+      </div>
+    </section>
+    <!-- About -->
+    <section id="tab-about">
+      <h2>About</h2>
+      <p class="intro">TS3 Overlay</p>
+      <div class="card">
+        <label class="field"><span>Version</span><span id="appVersion"></span></label>
+        <div style="display:flex; align-items:center; gap:10px; margin-top:8px">
+          <button class="ghost" id="checkUpdates" type="button">Check for updates</button>
+          <button class="ghost" id="revertStable" type="button" hidden>Go back to stable</button>
+          <span class="help" id="updateStatus" style="margin:0"></span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Beta</h3>
+        <label class="check"><input id="betaUpdates" type="checkbox"> Get beta updates</label>
+        <p class="help">Beta versions get new features before everyone else, but may have bugs. Turning this off keeps the version you have until a newer stable one comes out; use "Go back to stable" to switch now.</p>
+      </div>
+      <div class="card">
+        <h3>Open source</h3>
+        <p class="help" style="margin-top:0">TS3 Overlay is free and open source (MIT licence). The code, releases and issue tracker are on GitHub.</p>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px">
+          <button class="ghost" id="openRepo" type="button">View on GitHub</button>
+          <button class="ghost" id="reportIssue" type="button">Report a problem</button>
+          <button class="ghost" id="copyDiag" type="button">Copy diagnostics</button>
+          <button class="ghost" id="openFolder" type="button">Open settings folder</button>
+          <span class="help" id="diagStatus" style="margin:0"></span>
+        </div>
+        <p class="help">When reporting a problem, Copy diagnostics and paste it into the issue: your version, settings and what the overlay can see (no API key or notes).</p>
+      </div>
+      <div class="card">
+        <h3>What's new</h3>
+        <div id="changelog"></div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  <span id="dirty"></span>
+  <span id="msg"></span>
+  <button class="btn" id="save">Save</button>
+</footer>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const text = ['apiKey', 'host', 'hotkeyToggle', 'hotkeyEdit', 'hotkeyAlerts', 'hotkeyHistory', 'hotkeyNotepad', 'hotkeyStolen', 'gameCursorKey', 'callsign', 'callsignExtra', 'characterName', 'alertSound', 'messageSound',
+    'priorityPhrases', 'priorityChannels', 'prioritySound', 'hotkeyDismiss', 'tacAlertSound', 'hotkeyTac', 'hotkeyRadio', 'hotkeyPlate'];
+  const nums = ['port', 'width', 'opacity', 'scale', 'maxRows', 'alertVolume', 'alertCooldown', 'whisperLinger', 'whisperScale',
+    'historyCount', 'historyScale', 'historySeconds', 'alertsPanelCount', 'alertsPanelSeconds', 'messageSeconds',
+    'prioritySeconds', 'priorityCooldown', 'priorityScale', 'notepadScale', 'stolenMinutes', 'stolenCount', 'stolenScale', 'tacMin'];
+  const checks = ['talkingFirst', 'onlyTalking', 'hideSelf', 'showServerName', 'showToasts', 'notepad', 'stolenBox', 'stolenSpotted', 'betaUpdates', 'whisperInList', 'whisperPopup', 'whisperHistory',
+    'showPokes', 'showPrivateMessages', 'showChannelMessages', 'showServerMessages', 'friendAlerts',
+    'callsignAlerts', 'alertSpokenTo', 'phoneticCallsigns', 'shortCallsigns', 'ignoreOwnMessages', 'alertPopup', 'startWithWindows', 'onlyWithFiveM',
+    'priorityAlerts', 'priorityHQ', 'priorityPanic', 'tacTracker', 'tacAlert', 'mutedWarning', 'shiftTimer', 'lastPanic'];
+
+  const escA = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // FiveM's screen type changed while Settings is open
+  window.ts.onFiveMFullscreen((full) => { $('fullscreenWarn').hidden = !full; });
+
+  // Tabs (the last one used is remembered)
+  let currentTab = 'overlay';
+  function showTab(name) {
+    currentTab = name;
+    for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('active', b.dataset.tab === name);
+    for (const s of document.querySelectorAll('main section')) s.classList.toggle('active', s.id === `tab-${name}`);
+    try { localStorage.setItem('settingsTab', name); } catch {}
+  }
+  for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => { $('settingsSearch').value = ''; showTab(b.dataset.tab); };
+  let startTab = 'overlay';
+  try { startTab = localStorage.getItem('settingsTab') || startTab; } catch {}
+  showTab(document.getElementById(`tab-${startTab}`) && startTab !== 'search' ? startTab : 'overlay');
+
+  // ---- Search: every option (its name, section and help text) across the tabs; a result jumps to it ----
+  function searchItems() {
+    const items = [];
+    for (const s of document.querySelectorAll('main section[id^="tab-"]')) {
+      const tab = s.id.slice(4);
+      const btn = document.querySelector(`#tabs button[data-tab="${tab}"]`);
+      if (!btn || btn.hidden) continue;
+      for (const el of s.querySelectorAll('label.field, label.check, .card > h3, details > summary, button.ghost')) {
+        const card = el.closest('.card');
+        const cardTitle = el.matches('h3') ? '' : card?.querySelector(':scope > h3')?.textContent.trim() || '';
+        const label = (el.matches('label.field') ? el.querySelector('span')?.textContent : el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!label || (el.matches('button') && label.length < 8)) continue; // skip "Test", "Show" and the like
+        const next = el.nextElementSibling;
+        const help = next?.matches('p.help') ? next.textContent : '';
+        items.push({ tab, el, label, where: [btn.textContent.trim(), cardTitle].filter(Boolean).join(' › '),
+          text: `${label} ${cardTitle} ${help} ${btn.textContent}`.toLowerCase() });
+      }
+    }
+    return items;
+  }
+
+  function runSearch() {
+    const q = $('settingsSearch').value.trim().toLowerCase();
+    if (!q) return showTab(currentTab === 'search' ? 'overlay' : currentTab);
+    for (const b of document.querySelectorAll('#tabs button')) b.classList.remove('active');
+    for (const s of document.querySelectorAll('main section')) s.classList.toggle('active', s.id === 'tab-search');
+    const words = q.split(/\s+/);
+    const found = searchItems().filter((it) => words.every((w) => it.text.includes(w)))
+      .sort((a, b) => words.filter((w) => b.label.toLowerCase().includes(w)).length - words.filter((w) => a.label.toLowerCase().includes(w)).length);
+    const mark = (s) => escA(s).replace(new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi'), '<mark>$1</mark>');
+    $('searchIntro').textContent = found.length ? `${found.length} match${found.length === 1 ? '' : 'es'} for "${q}". Click one to go to it.` : `Nothing matches "${q}".`;
+    $('searchResults').innerHTML = '';
+    for (const it of found.slice(0, 40)) {
+      const b = document.createElement('button');
+      b.className = 'sr';
+      b.type = 'button';
+      b.innerHTML = `<b>${mark(it.label)}</b><span>${escA(it.where)}</span>`;
+      b.onclick = () => jumpTo(it);
+      $('searchResults').append(b);
+    }
+  }
+
+  function jumpTo(it) {
+    $('settingsSearch').value = '';
+    showTab(it.tab);
+    for (let d = it.el.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true; // e.g. Advanced
+    it.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    it.el.classList.remove('found');
+    void it.el.offsetWidth; // restart the highlight if it's the same one again
+    it.el.classList.add('found');
+  }
+
+  $('settingsSearch').addEventListener('input', runSearch);
+  $('settingsSearch').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { $('settingsSearch').value = ''; runSearch(); }
+    if (e.key === 'Enter') $('searchResults').querySelector('.sr')?.click(); // Enter = first result
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('settingsSearch').focus(); $('settingsSearch').select(); }
+  });
+
+  // Grey out options whose on/off switch is off
+  const syncDeps = () => {
+    for (const el of document.querySelectorAll('.dep')) el.classList.toggle('off', !$(el.dataset.dep).checked);
+  };
+
+  const syncVals = () => {
+    $('opacityVal').textContent = Math.round($('opacity').value * 100) + '%';
+    $('scaleVal').textContent = Math.round($('scale').value * 100) + '%';
+    $('whisperScaleVal').textContent = Math.round($('whisperScale').value * 100) + '%';
+    $('historyScaleVal').textContent = Math.round($('historyScale').value * 100) + '%';
+    $('priorityScaleVal').textContent = Math.round($('priorityScale').value * 100) + '%';
+    $('notepadScaleVal').textContent = Math.round($('notepadScale').value * 100) + '%';
+    $('stolenScaleVal').textContent = Math.round($('stolenScale').value * 100) + '%';
+    $('alertVolumeVal').textContent = Math.round($('alertVolume').value * 100) + '%';
+  };
+
+  window.ts.getConfig().then((cfg) => {
+    for (const k of [...text, ...nums]) $(k).value = cfg[k] ?? '';
+    $('whisperScale').value = cfg.whisperScale ?? cfg.scale;
+    $('historyScale').value = cfg.historyScale ?? cfg.scale;
+    $('priorityScale').value = cfg.priorityScale ?? cfg.scale;
+    $('notepadScale').value = cfg.notepadScale ?? cfg.scale;
+    $('stolenScale').value = cfg.stolenScale ?? cfg.scale;
+    for (const k of checks) $(k).checked = !!cfg[k];
+    renderTacList(cfg);
+    renderSetup(cfg);
+    betaSaved = !!cfg.betaUpdates;
+    if (cfg.detectedKey) $('keyHelp').textContent = 'A key was found in your TeamSpeak settings, so this can stay blank.';
+    $('callsignHelp').textContent = cfg.detectedCallsign
+      ? `Leave blank to use ${cfg.detectedCallsign} from your TeamSpeak name.`
+      : 'No callsign in your TeamSpeak name right now (tags without a number, like [OFF], are ignored).';
+    $('charHelp').textContent = (cfg.detectedChatName
+      ? `Used to recognise your own messages. "${cfg.detectedChatName}" from your TeamSpeak name always counts, so you can leave this blank.`
+      : 'Used to recognise your own messages. The surname in your TeamSpeak name always counts.') +
+      ' If you play more than one character, add them here separated by commas so they all count, whatever your TeamSpeak name says.';
+    $('chatStatus').textContent = {
+      connected: '· In-game chat connected ✓',
+      waiting: '· Waiting for FiveM…',
+      stopped: '',
+    }[cfg.chatStatus] || '';
+    $('appVersion').innerHTML = `v${cfg.appVersion}${cfg.onBeta ? ' <span class="cl-tag beta">beta</span>' : ''}`;
+    $('revertStable').hidden = !cfg.onBeta;
+    $('fullscreenWarn').hidden = cfg.fiveMFullscreen !== true;
+    clHotkeys = cfg;
+    renderChangelog(cfg.changelog || [], cfg.appVersion);
+    syncVals();
+    syncDeps();
+    savedSnapshot = formSnapshot();
+  });
+
+  // Unsaved-changes hint: compares the form with what was last loaded/saved, so undoing a change clears it
+  const formSnapshot = () => JSON.stringify([
+    ...text.map((k) => $(k).value.trim()),
+    ...nums.map((k) => Number($(k).value)),
+    ...checks.map((k) => $(k).checked),
+    tacShownNow(),
+  ]);
+
+  // TAC tracker: a tick per tactical channel, by the marker's short name, in these groups (always shown, TeamSpeak
+  // running or not). Any other tactical channel the server has goes under Other. Ticked = shown; none by default.
+  // (Academy channels aren't included: ts3.js leaves them out.)
+  const TAC_GROUPS = [
+    ['LSPD', ['TAC 1', 'TAC 2', 'TAC 3', 'TAC 4']],
+    ['LSSD', ['S-TAC 1', 'S-TAC 2']],
+    ['Both', ['MA 1', 'MA 2']],
+  ];
+  function renderTacList(cfg) {
+    const shown = Array.isArray(cfg.tacShown) ? cfg.tacShown.map(String) : [];
+    const on = new Set(shown.map((n) => n.toLowerCase()));
+    const known = new Set(TAC_GROUPS.flatMap(([, names]) => names.map((n) => n.toLowerCase())));
+    const other = [...new Set([...(cfg.tacAvailable || []).map((c) => c.short || c.name), ...shown])]
+      .filter((n) => !known.has(n.toLowerCase()))
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    const groups = other.length ? [...TAC_GROUPS, ['Other', other]] : TAC_GROUPS;
+    const escH = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    $('tacList').innerHTML = groups.map(([title, names]) => `<div class="tac-group"><div class="tac-group-title">${escH(title)}</div>` +
+      names.map((n) => `<label class="check"><input type="checkbox" class="tac-ch" data-name="${escH(n)}" ${on.has(n.toLowerCase()) ? 'checked' : ''}> ${escH(n)}</label>`).join('') +
+      '</div>').join('');
+  }
+  // Getting started: for new users only (until "Got it"), on the Overlay tab, with a tick for what's already done
+  function renderSetup(cfg) {
+    $('setupCard').hidden = !!cfg.setupDone;
+    if (cfg.setupDone) return;
+    showTab('overlay');
+    const escH = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const step = (done, html) => `<li class="${done ? 'done' : ''}"><span class="mark">${done ? '✓' : '•'}</span><span>${html}</span></li>`;
+    $('setupSteps').innerHTML = [
+      step(cfg.detectedKey || !!cfg.apiKey, cfg.detectedKey || cfg.apiKey
+        ? 'TeamSpeak is set up for the overlay.'
+        : 'In TeamSpeak, turn on the ClientQuery plugin (Tools → Options → Addons). The overlay finds its key by itself.'),
+      step(!!cfg.detectedCallsign, cfg.detectedCallsign
+        ? `Your callsign <b>${escH(cfg.detectedCallsign)}</b> was found in your TeamSpeak name, so callsign alerts are ready.`
+        : 'Put your callsign in your TeamSpeak name as a tag, e.g. <code>[2L51] Name</code>, for callsign and priority alerts.'),
+      step(cfg.fiveMFullscreen === false, 'In FiveM, set Settings → Graphics → Screen Type to <b>Windowed Borderless</b>, or the overlay can\'t show over the game.'),
+      step(false, `Press <code>${escH(cfg.hotkeyEdit || 'Alt+Shift+E')}</code> to move the boxes where you want them (scroll over one to resize it), and <code>${escH(cfg.hotkeyToggle || 'Alt+Shift+T')}</code> to hide or show the overlay. All the hotkeys are on the Hotkeys tab.`),
+    ].join('');
+  }
+  const tacShownNow = () => [...document.querySelectorAll('.tac-ch')].filter((b) => b.checked).map((b) => b.dataset.name);
+  let savedSnapshot = null;
+  document.querySelector('main').addEventListener('input', () => {
+    syncVals();
+    syncDeps();
+    const dirty = savedSnapshot !== null && formSnapshot() !== savedSnapshot;
+    $('dirty').textContent = dirty ? 'Unsaved changes' : '';
+    if (dirty) $('msg').textContent = '';
+  });
+
+  $('showAlerts').onclick = () => window.ts.showAlertsPanel();
+  // What's new: every version from CHANGELOG_FROM up to the one running, newest first (older history stays
+  // in changelog.json but isn't shown). Beta entries ("1.1.16-beta.2") only show while you're on a beta, and only
+  // the ones since the last stable version; on stable you just see the stable entries.
+  const CHANGELOG_FROM = '1.1.10';
+  // "1.2.3" or "1.2.3-beta.4"; a beta comes before the stable release of the same number
+  const parseVer = (v) => { const [main, pre] = String(v).split('-'); return { n: main.split('.').map(Number), beta: pre ? Number((pre.match(/\d+/) || [0])[0]) : null }; };
+  const cmpVersion = (a, b) => {
+    const x = parseVer(a), y = parseVer(b);
+    for (let i = 0; i < 3; i++) if ((x.n[i] || 0) !== (y.n[i] || 0)) return (x.n[i] || 0) - (y.n[i] || 0);
+    if (x.beta === y.beta) return 0;
+    return x.beta === null ? 1 : y.beta === null ? -1 : x.beta - y.beta;
+  };
+  // An entry lists its changes under "added", "changed", "fixed" and "removed" (each shown under its own label),
+  // or, in older entries, as one plain "changes" list. A change is a string or { text } (old admin-only notes,
+  // { admin: true }, are left out).
+  const CHANGE_KINDS = ['added', 'changed', 'fixed', 'removed'];
+  const visibleChanges = (items) => (items || []).filter((c) => typeof c === 'string' || !c.admin);
+  // A change can also be a feature with examples: { title, text, how?, example?, demo? }
+  //   how:     where to find it; {hotkeyX} shows that hotkey as you have it set, {Alt+Shift+P} a key as written
+  //   example: one of CL_EXAMPLES, a small picture of it in the overlay's own look (the full layout)
+  //   demo:    a "Show me" button that brings the real thing up on the overlay for a few seconds (see 'demo' in main.js)
+  // Without an example it's the lighter layout: the line with its keys and an inline "Show me".
+  const CL_EXAMPLES = {
+    tac: `<div class="ov"><div class="hdr"><span>2X/XL12</span><span>3</span></div><div class="row"><span class="dot"></span>[2L51] G. Mireles</div>
+      <div class="tac"><span class="cl-chip">TAC 2<b>5</b></span><span class="cl-chip">MA 1<b>4</b></span></div></div><div class="toast">TAC 2 now has 5</div>`,
+    muted: `<div class="ov"><div class="hdr"><span>2X/XL12</span><span>3</span></div><div class="muted">Mic muted</div>
+      <div class="row"><span class="dot on"></span>[1A12] E. Myers</div><div class="row"><span class="dot"></span>[2L51] G. Mireles</div></div>`,
+    shift: `<div class="ov"><div class="hdr"><span>2X/XL12</span><span>3</span></div><div class="srv">GTA World Legal Factions</div>
+      <div class="shift">On duty 2h 14m</div><div class="row"><span class="dot"></span>[2L51] G. Mireles</div>
+      <div class="panic"><span class="l">LAST PANIC</span><span><b>Rancho</b> · R. Hearst</span><span class="a">4m ago</span></div></div>`,
+    plate: `<div class="plate"><div class="pt">PLATE CHECK</div><div class="in">YQU 9</div><div class="hit">Reported stolen</div>
+      <div class="car">Bravado Buffalo SX<span>YQU930</span></div></div>`,
+    radio: `<div class="panel"><div class="pt">RADIO LOG</div><div class="pl"><i>21s</i><span class="src">BASE</span>H. Warren: 2L40 show me 10-8</div>
+      <div class="pl"><i>1m</i><span class="src">HQ</span>M. Torres: Any unit near Legion</div></div>`,
+    whotac: `<div class="panel"><div class="pt">WHO'S IN TAC</div><div class="pl"><span class="cl-chip">TAC 2<b>5</b></span> E. Myers, H. Warren, A. Ruiz…</div></div>`,
+  };
+  let clHotkeys = {}; // the hotkeys as set, for {hotkeyX} in "how"
+  const clHow = (s, esc) => esc(s).replace(/\{([^}]+)\}/g, (_, k) => `<kbd>${esc(/^hotkey/.test(k) ? clHotkeys[k] || k : k)}</kbd>`);
+  function changeLists(e, esc) {
+    const demoBtn = (c, inline) => (c.demo ? `<button class="cl-demo${inline ? ' inline' : ''}" type="button" data-demo="${esc(c.demo)}">▶ Show me</button>` : '');
+    const rich = (c) => {
+      const ex = CL_EXAMPLES[c.example];
+      if (!ex) {
+        return `<b>${esc(c.title)}</b>: ${esc(c.text)}${c.how ? ` <span class="cl-how">${clHow(c.how, esc)}</span>` : ''}${demoBtn(c, true)}`;
+      }
+      return `<div class="cl-rich-body"><div class="cl-rich-text"><span class="cl-rich-title">${esc(c.title)}</span>${esc(c.text)}` +
+        `${c.how ? `<div class="cl-how">${clHow(c.how, esc)}</div>` : ''}${demoBtn(c, false)}</div>` +
+        `<div class="cl-ex"><div class="lbl">Example</div>${ex}</div></div>`;
+    };
+    const item = (c) => (typeof c === 'string' ? esc(c) : c.title ? rich(c) : `${esc(c.text)}`);
+    const list = (items) => `<ul>${items.map((c) => `<li${c?.example && CL_EXAMPLES[c.example] ? ' class="cl-rich"' : ''}>${item(c)}</li>`).join('')}</ul>`;
+    const groups = CHANGE_KINDS.filter((k) => visibleChanges(e[k]).length)
+      .map((k) => `<div class="cl-group"><span class="cl-kind ${k}">${k}</span>${list(visibleChanges(e[k]))}</div>`);
+    const plain = visibleChanges(e.changes);
+    return groups.join('') + (plain.length ? list(plain) : '');
+  }
+  const hasVisibleChanges = (e) => [...CHANGE_KINDS, 'changes'].some((k) => visibleChanges(e[k]).length);
+
+  function renderChangelog(entries, installed) {
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const when = (d) => { const t = new Date(`${d}T12:00:00`); return isNaN(t) ? d : t.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+    const isBeta = (v) => /-beta/i.test(v);
+    const upToHere = entries.filter((e) => cmpVersion(e.version, installed) <= 0);
+    const lastStable = upToHere.filter((e) => !isBeta(e.version)).map((e) => e.version).sort(cmpVersion).pop() || '0.0.0';
+    const shown = upToHere
+      .filter((e) => cmpVersion(e.version, CHANGELOG_FROM) >= 0)
+      .filter((e) => !isBeta(e.version) || (isBeta(installed) && cmpVersion(e.version, lastStable) > 0))
+      .filter((e) => hasVisibleChanges(e)) // e.g. a version that only had admin notes
+      .sort((a, b) => cmpVersion(b.version, a.version));
+    const entry = (e) => `
+      <div class="cl-entry">
+        <div class="cl-head"><b>v${esc(e.version)}</b>${isBeta(e.version) ? '<span class="cl-tag beta">beta</span>' : ''}${e.version === installed ? '<span class="cl-tag">installed</span>' : ''}<span class="cl-date">${esc(when(e.date))}</span></div>
+        ${changeLists(e, esc)}
+      </div>`;
+    // Just the newest update; the older ones are in a dropdown, so it doesn't take over the tab
+    const [newest, ...older] = shown;
+    $('changelog').innerHTML = !newest ? '<p class="help">No changelog available.</p>' : entry(newest) + (older.length
+      ? `<details class="cl-older"><summary>Show older updates (${older.length})</summary>${older.map(entry).join('')}</details>`
+      : '');
+  }
+
+  $('openRepo').onclick = () => window.ts.openLink('repo');
+  $('reportIssue').onclick = () => window.ts.openLink('issues');
+  $('openFolder').onclick = () => window.ts.openSettingsFolder();
+  $('copyDiag').onclick = async () => { $('diagStatus').textContent = await window.ts.copyDiagnostics(); };
+  $('revertStable').onclick = async () => {
+    $('revertStable').disabled = true;
+    $('updateStatus').textContent = 'Looking for the stable version…';
+    const r = await window.ts.revertStable();
+    $('updateStatus').textContent = r.text;
+    $('betaUpdates').checked = false;
+    savedSnapshot = formSnapshot(); // saved by main already, so it isn't an unsaved change
+    $('dirty').textContent = '';
+    $('revertStable').disabled = false;
+  };
+  $('checkUpdates').onclick = async () => {
+    $('checkUpdates').disabled = true;
+    $('updateStatus').textContent = 'Checking…';
+    const r = await window.ts.checkUpdates();
+    $('updateStatus').textContent = r.text;
+    $('checkUpdates').disabled = false;
+  };
+  $('testPriority').onclick = () => window.ts.testPriority({ sound: $('prioritySound').value, phrases: $('priorityPhrases').value });
+  $('testStolen').onclick = () => window.ts.testStolen();
+  $('testStolenSpotted').onclick = () => window.ts.testStolenSpotted();
+  // What's new: "Show me" buttons
+  $('changelog').addEventListener('click', (e) => {
+    const b = e.target.closest('.cl-demo');
+    if (b) window.ts.demo(b.dataset.demo);
+  });
+  $('testTacAlert').onclick = () => window.ts.testExtras('tac', $('tacAlertSound').value);
+  $('testPanicLine').onclick = () => window.ts.testExtras('panic');
+  $('setupDoneBtn').onclick = async () => {
+    await window.ts.setupDone();
+    $('setupCard').hidden = true;
+  };
+  $('testMessage').onclick = () => window.ts.testAlert({ sound: $('messageSound').value, volume: Number($('alertVolume').value) });
+  $('test').onclick = () => window.ts.testAlert({ sound: $('alertSound').value, volume: Number($('alertVolume').value) });
+  $('show').onclick = () => {
+    const pw = $('apiKey').type === 'password';
+    $('apiKey').type = pw ? 'text' : 'password';
+    $('show').textContent = pw ? 'Hide' : 'Show';
+  };
+
+  $('save').onclick = async () => {
+    const cfg = {};
+    for (const k of text) cfg[k] = $(k).value.trim();
+    for (const k of nums) cfg[k] = Number($(k).value);
+    for (const k of checks) cfg[k] = $(k).checked;
+    cfg.tacShown = tacShownNow();
+    cfg.width = Math.min(800, Math.max(160, cfg.width || 260));
+    await window.ts.saveConfig(cfg);
+    savedSnapshot = formSnapshot();
+    $('dirty').textContent = '';
+    $('msg').textContent = 'Saved ✓';
+    setTimeout(() => ($('msg').textContent = ''), 1500);
+    // Beta updates just turned on/off: say what that means now (and look for a beta straight away)
+    if (cfg.betaUpdates !== betaSaved) {
+      betaSaved = cfg.betaUpdates;
+      if (!cfg.betaUpdates) {
+        $('updateStatus').textContent = "Beta updates are off. You'll get the next stable version.";
+      } else {
+        $('updateStatus').textContent = 'Checking for a beta…';
+        const r = await window.ts.checkUpdates();
+        $('updateStatus').textContent = r.available ? 'A beta is available: see the update window.'
+          : r.latest ? "Beta updates are on. There's no beta right now; you'll be offered one when there is." : r.text;
+      }
+    }
+  };
+  let betaSaved = false;
+</script>
+</body>
+</html>

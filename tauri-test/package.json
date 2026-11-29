@@ -1,0 +1,12 @@
+{
+  "name": "ts3-overlay-tauri-test",
+  "private": true,
+  "description": "Proof of concept: the TS3 Overlay channel list on Tauri instead of Electron, to compare installer size and behaviour.",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

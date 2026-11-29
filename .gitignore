@@ -1,0 +1,13 @@
+﻿node_modules/
+dist/
+dist-test/
+release/
+*.exe
+*.log
+toolinstall.txt
+tauri-test/dist/
+tauri-test/testrun/
+tauri-test/*-log.txt
+# local debugging helpers (read logs/settings on the developer's own PC)
+tauri-test/peek-*.cmd
+tauri-test/testrun.cmd

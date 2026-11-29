@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Every window may send and receive the app's own messages",
+  "windows": ["*"],
+  "permissions": ["core:default", "core:event:default", "core:event:allow-emit-to"]
+}

@@ -1,0 +1,116 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>TS3 Overlay – Update</title>
+<style>
+  :root { --bg: #15171c; --line: #262a33; --text: #e8eaf0; --muted: #8a90a0; --accent: #2c9ae0; --ok: #3ee07a; --bad: #ff5c5c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { display: flex; flex-direction: column; justify-content: center; padding: 22px 26px; background: var(--bg); color: var(--text); font: 13px/1.45 "Segoe UI", system-ui, sans-serif; user-select: none; }
+  h1 { font-size: 17px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+  .badge { font-size: 11px; font-weight: 600; background: rgba(44,154,224,.18); color: #7cc4f0; border-radius: 4px; padding: 1px 6px; }
+  p { color: var(--muted); margin: 0 0 16px; }
+  .row { display: flex; justify-content: flex-end; gap: 10px; }
+  button { border: 0; border-radius: 6px; padding: 8px 18px; font: inherit; font-weight: 600; cursor: pointer; }
+  .primary { background: var(--accent); color: #fff; }
+  .ghost { background: #2c303a; color: var(--text); }
+
+  .bar { height: 10px; background: #0e1015; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin: 4px 0 8px; }
+  .fill { height: 100%; width: 0; background: linear-gradient(90deg, #2c9ae0, #4fb8f5); border-radius: 6px; transition: width .25s ease-out; }
+  .fill.busy { width: 40% !important; animation: slide 1.1s ease-in-out infinite; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  .stats { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+  .done .fill { background: var(--ok); }
+  #err { color: var(--bad); }
+  .view { display: none; }
+  .view.on { display: block; }
+  /* What's new in the offered version(s) */
+  #notes { max-height: 230px; overflow-y: auto; margin: -6px 0 16px; padding: 10px 12px; background: #1b1e25; border: 1px solid var(--line); border-radius: 8px; user-select: text; }
+  #notes:empty { display: none; }
+  .n-ver { font-weight: 600; font-size: 12px; margin: 8px 0 2px; }
+  .n-ver:first-child { margin-top: 0; }
+  .n-kind { font-size: 11px; font-weight: 600; text-transform: capitalize; margin-top: 4px; }
+  .n-kind.added { color: #5fd08a; } .n-kind.changed { color: #7cb8e6; } .n-kind.fixed { color: #e8b46a; } .n-kind.removed { color: #e77b7b; }
+  #notes ul { margin: 2px 0 0; padding-left: 18px; color: #c3c7d2; }
+  #notes li + li { margin-top: 2px; }
+  #notes::-webkit-scrollbar { width: 8px; } #notes::-webkit-scrollbar-thumb { background: #2c303a; border-radius: 4px; }
+</style>
+</head>
+<body>
+  <!-- 1. Offer -->
+  <div class="view on" id="v-offer">
+    <h1><span id="offer-title">Update available</span> <span class="badge" id="ver"></span></h1>
+    <p id="offer-text"></p>
+    <div id="notes"></div>
+    <div class="row"><button class="ghost" id="later">Later</button><button class="primary" id="go">Update now</button></div>
+  </div>
+
+  <!-- 2. Downloading / installing -->
+  <div class="view" id="v-progress">
+    <h1 id="p-title">Downloading update…</h1>
+    <div class="bar"><div class="fill busy" id="fill"></div></div>
+    <div class="stats"><span id="p-left">Starting…</span><span id="p-right"></span></div>
+  </div>
+
+  <!-- 3. Error -->
+  <div class="view" id="v-error">
+    <h1>Update failed</h1>
+    <p id="err"></p>
+    <div class="row"><button class="ghost" id="close">Close</button><button class="primary" id="retry">Try again</button></div>
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const show = (v) => document.querySelectorAll('.view').forEach((el) => el.classList.toggle('on', el.id === `v-${v}`));
+  const mb = (b) => (b / 1048576).toFixed(1);
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // notes: [{ version, groups: [{ kind, items: [{ text }] }] }], newest first, already filtered by main
+  function renderNotes(notes) {
+    $('notes').innerHTML = notes.map((n) => `<div class="n-ver">What's new in v${esc(n.version)}</div>` + n.groups.map((g) =>
+      `<div class="n-kind ${esc(g.kind)}">${esc(g.kind)}</div><ul>${g.items.map((i) => `<li>${esc(i.text)}</li>`).join('')}</ul>`).join('')).join('');
+  }
+
+  window.ts.onUpdate((u) => {
+    if (u.stage === 'offer') {
+      $('ver').textContent = `v${u.version}`;
+      $('offer-title').textContent = u.revert ? 'Back to stable' : /-beta/i.test(u.version) ? 'Beta update available' : 'Update available';
+      $('offer-text').textContent = u.revert
+        ? `You're on the beta v${u.current}. This installs the stable version instead; the overlay restarts by itself and your settings are kept.`
+        : `You're on v${u.current}. Updating takes a moment and the overlay restarts by itself; your settings are kept.`;
+      $('go').textContent = u.revert ? 'Install stable' : 'Update now';
+      renderNotes(u.notes || []);
+      show('offer');
+    } else if (u.stage === 'progress') {
+      show('progress');
+      $('p-title').textContent = u.note || 'Downloading update…';
+      if (u.note) { $('fill').classList.add('busy'); $('fill').style.width = ''; $('p-left').textContent = ''; $('p-right').textContent = ''; }
+      if (u.total) {
+        $('fill').classList.remove('busy');
+        $('fill').style.width = `${Math.min(100, u.percent).toFixed(1)}%`;
+        $('p-left').textContent = `${mb(u.transferred)} / ${mb(u.total)} MB`;
+        $('p-right').textContent = `${Math.round(u.percent)}% · ${mb(u.bytesPerSecond)} MB/s`;
+      }
+    } else if (u.stage === 'installing') {
+      show('progress');
+      document.body.classList.add('done');
+      $('fill').classList.remove('busy');
+      $('fill').style.width = '100%';
+      $('p-title').textContent = 'Installing…';
+      $('p-left').textContent = 'The overlay will restart in a moment.';
+      $('p-right').textContent = '';
+    } else if (u.stage === 'error') {
+      $('err').textContent = u.message;
+      show('error');
+    }
+  });
+
+  $('go').onclick = () => { show('progress'); window.ts.updateStart(); };
+  $('retry').onclick = () => { show('progress'); window.ts.updateStart(); };
+  $('later').onclick = () => window.ts.updateClose();
+  $('close').onclick = () => window.ts.updateClose();
+</script>
+</body>
+</html>

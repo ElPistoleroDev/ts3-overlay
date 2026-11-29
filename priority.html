@@ -1,0 +1,70 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+  :root {
+    --bg: rgba(46, 8, 12, 0.92);
+    --red: #ff3b3b;
+    --text: #fff1f1;
+    --muted: #e3a8a8;
+    --accent: #2c9ae0;
+  }
+  html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; }
+  body { font: 13px/1.3 "Segoe UI", system-ui, sans-serif; color: var(--text); text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+  #root { display: flex; flex-direction: column; gap: 6px; }
+  body.edit #root { outline: 2px dashed var(--accent); outline-offset: 2px; cursor: move; }
+
+  .alert { background: var(--bg); border: 2px solid var(--red); border-radius: 8px; padding: 8px 12px 9px; animation: pulse 1s ease-in-out 4; box-shadow: 0 0 18px rgba(255, 59, 59, .45); }
+  .alert + .alert { opacity: .85; animation: none; box-shadow: none; }
+  .head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .label { font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--red); }
+  .phrase { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .src { flex: none; font-size: 10px; font-weight: 700; color: #fff; background: var(--red); border-radius: 3px; padding: 1px 5px; }
+  .ago { flex: none; font-size: 11px; color: var(--muted); }
+  .text { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .foot { font-size: 11px; color: var(--muted); text-align: right; margin-top: -2px; }
+  .hint { font-size: 11px; color: var(--accent); text-align: center; }
+  @keyframes pulse { 50% { box-shadow: 0 0 28px rgba(255, 59, 59, .85); border-color: #ff8080; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script>
+  // { items: [{ id, at, phrase, source, text }], dismissKey } from main, newest first
+  let data = { items: [], dismissKey: '' };
+  let edit = false;
+  let scale = 1;
+  const root = document.getElementById('root');
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const ago = (t) => {
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    return s < 5 ? 'now' : s < 60 ? `${s}s` : `${Math.floor(s / 60)}m`;
+  };
+  const alertHtml = (a) =>
+    `<div class="alert"><div class="head"><span class="label">⚠ PRIORITY</span>` +
+    `<span class="phrase">${esc(a.phrase)}</span><span class="src">${esc(a.source)}</span><span class="ago">${ago(a.at)}</span></div>` +
+    `<div class="text">${esc(a.text)}</div></div>`;
+
+  function render() {
+    let html = data.items.map(alertHtml).join('');
+    if (data.items.length && data.dismissKey) html += `<div class="foot">${esc(data.dismissKey)} to dismiss</div>`;
+    if (!data.items.length && edit) {
+      html = alertHtml({ phrase: 'Priority alerts', source: 'HQ', at: Date.now(), text: 'Urgent radio calls appear here.' }) +
+        `<div class="hint">Drag to move · scroll to resize (${Math.round(scale * 100)}%)</div>`;
+    }
+    root.innerHTML = html;
+    requestAnimationFrame(() => window.ts.reportHeight(Math.max(1, root.getBoundingClientRect().height) + 6));
+  }
+
+  window.ts.onPriority((d) => { data = d; render(); });
+  window.ts.onEditMode((on) => { edit = on; document.body.classList.toggle('edit', on); render(); });
+  window.ts.onScale((s) => { scale = s; render(); });
+  window.ts.onConfig(() => {});
+  setInterval(() => { if (data.items.length) render(); }, 5000); // keep "ago" current
+  render();
+</script>
+</body>
+</html>

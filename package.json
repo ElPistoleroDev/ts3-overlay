@@ -1,0 +1,18 @@
+{
+  "name": "ts3-overlay",
+  "version": "1.3.0",
+  "description": "TeamSpeak 3 overlay for FiveM: who is in your channel and talking, whispers, callsign and priority alerts, stolen plates and more.",
+  "main": "main.js",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ElPistoleroDev/ts3-overlay.git"
+  },
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^44.4.5"
+  }
+}
