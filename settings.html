@@ -163,6 +163,7 @@
     <button data-tab="hotkeys">Hotkeys</button>
     <button data-tab="startup">Startup</button>
     <button data-tab="connection">Connection</button>
+    <button data-tab="developer">Developer</button>
     <button data-tab="about">About</button>
   </nav>
 
@@ -440,6 +441,17 @@
         <p class="help">Leave as 127.0.0.1 / 25639 unless you changed it in TeamSpeak.</p>
       </div>
     </section>
+
+    <!-- Developer -->
+    <section id="tab-developer">
+      <h2>Developer</h2>
+      <p class="intro">For testing the overlay. Leave this off for normal use.</p>
+      <div class="card">
+        <label class="check"><input id="devMode" type="checkbox"> Developer mode</label>
+        <p class="help">Shows the overlay without FiveM running. Features requiring in-game chat will not work.</p>
+      </div>
+    </section>
+
     <!-- About -->
     <section id="tab-about">
       <h2>About</h2>
@@ -494,7 +506,7 @@
   const checks = ['talkingFirst', 'onlyTalking', 'hideSelf', 'showServerName', 'showToasts', 'notepad', 'stolenBox', 'stolenSpotted', 'betaUpdates', 'whisperInList', 'whisperPopup', 'whisperHistory',
     'showPokes', 'showPrivateMessages', 'showChannelMessages', 'showServerMessages', 'friendAlerts',
     'callsignAlerts', 'alertSpokenTo', 'phoneticCallsigns', 'shortCallsigns', 'ignoreOwnMessages', 'alertPopup', 'startWithWindows', 'onlyWithFiveM',
-    'priorityAlerts', 'priorityHQ', 'priorityPanic', 'tacTracker', 'tacAlert', 'mutedWarning', 'shiftTimer', 'lastPanic'];
+    'priorityAlerts', 'priorityHQ', 'priorityPanic', 'tacTracker', 'tacAlert', 'mutedWarning', 'shiftTimer', 'lastPanic', 'devMode'];
 
   const escA = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // FiveM's screen type changed while Settings is open
