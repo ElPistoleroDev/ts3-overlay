@@ -83,6 +83,7 @@ const DEFAULTS = {
   friendAlerts: true, // pop-up when one of your TeamSpeak friends connects to the server you're on
   startWithWindows: true,
   onlyWithFiveM: true,
+  devMode: false, // Settings → Developer: show the overlay without FiveM running, to test things without the game
   hotkeyToggle: 'Alt+Shift+T',
   hotkeyEdit: 'Alt+Shift+E',
   hotkeyAlerts: 'Alt+Shift+A',
@@ -656,10 +657,15 @@ function toggleNotepad() {
 
 const someoneWhispering = () => recentWhispers.size > 0;
 
-// Shown unless the user hid it, or "only with FiveM" is on and the game isn't running.
+// Waiting for FiveM: "only with FiveM" is on, the game isn't running and developer mode isn't on to stand in for it
+function waitingForFiveM() {
+  return cfg.onlyWithFiveM && !gameRunning && !cfg.devMode;
+}
+
+// Shown unless the user hid it, or it's waiting for FiveM.
 // Edit mode always shows both windows so you can position them without the game open.
 function updateVisibility() {
-  const allowed = !userHidden && (!cfg.onlyWithFiveM || gameRunning);
+  const allowed = !userHidden && !waitingForFiveM();
   setShown(overlay, editMode || allowed || alertsPanelOpen || Date.now() < overlayPeekUntil);
   setShown(whisperWin, editMode || (allowed && cfg.whisperPopup && someoneWhispering()));
   setShown(historyWin, editMode || (allowed && cfg.whisperHistory && historyShowing()));
@@ -669,7 +675,7 @@ function updateVisibility() {
   // Priority alerts show even if you've hidden the overlay: they're the ones you mustn't miss
   setShown(priorityWin, editMode || priorityItems.length > 0);
   setShown(plateWin, plateOpen && !editMode);
-  if (tray) tray.setToolTip(cfg.onlyWithFiveM && !gameRunning ? 'TS3 Overlay (waiting for FiveM)' : 'TS3 Overlay');
+  if (tray) tray.setToolTip(waitingForFiveM() ? 'TS3 Overlay (waiting for FiveM)' : cfg.devMode ? 'TS3 Overlay (developer mode)' : 'TS3 Overlay');
   buildTrayMenu();
 }
 
@@ -1475,7 +1481,8 @@ function buildTrayMenu() {
   if (!tray) return;
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      ...(cfg.onlyWithFiveM && !gameRunning ? [{ label: 'Waiting for FiveM…', enabled: false }] : []),
+      ...(waitingForFiveM() ? [{ label: 'Waiting for FiveM…', enabled: false }] : []),
+      ...(cfg.devMode ? [{ label: 'Developer mode is on', enabled: false }] : []),
       { label: userHidden ? `Show overlay (${cfg.hotkeyToggle})` : `Hide overlay (${cfg.hotkeyToggle})`, click: toggleOverlay },
       { label: `Move / unlock overlays (${cfg.hotkeyEdit})`, type: 'checkbox', checked: editMode, click: () => setEditMode(!editMode) },
       { label: 'Reset positions', click: resetPositions },
@@ -1615,7 +1622,7 @@ function diagnostics() {
     `TS3 Overlay diagnostics, ${new Date().toLocaleString()}`,
     `Version: ${app.getVersion()}${onBeta() ? ' (beta)' : ''} | beta updates ${cfg.betaUpdates ? 'on' : 'off'} | Windows ${os.release()}`,
     `TeamSpeak: ${s.status || '?'}${s.message ? ` (${s.message})` : ''} | ${s.clients?.length ?? 0} in channel`,
-    `FiveM running: ${gameRunning} | screen type: ${{ true: 'EXCLUSIVE FULLSCREEN (overlay hidden)', false: 'windowed/borderless', null: 'unknown' }[fiveMFullscreen()]} | chat watcher: ${chat?.status || '?'} | overlay hidden by you: ${userHidden} | move mode: ${editMode}`,
+    `FiveM running: ${gameRunning} | screen type: ${{ true: 'EXCLUSIVE FULLSCREEN (overlay hidden)', false: 'windowed/borderless', null: 'unknown' }[fiveMFullscreen()]} | chat watcher: ${chat?.status || '?'} | overlay hidden by you: ${userHidden} | move mode: ${editMode} | developer mode: ${!!cfg.devMode}`,
     `Updates: ${updateState}`,
     '',
     'Settings:',
