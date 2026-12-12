@@ -163,8 +163,8 @@ function tacMatching(channels, clients, cfg) {
     .map((ch) => ({ cid: ch.cid, name: String(ch.channel_name || '').replace(/^\[[lrc*]?spacer[^\]]*\]/i, '').trim(), count: counts.get(ch.cid) || 0, people: people.get(ch.cid) || [] }))
     .filter((ch) => ch.name && re.test(ch.name))
     .map((ch) => ({ ...ch, short: shortTacName(ch.name) }))
-    // Academy channels (A-TAC 1-3, "Academy TAC 1") aren't part of it
-    .filter((ch) => !/\bacademy\b/i.test(ch.name) && !/^A-TAC\b/i.test(ch.short));
+    // Academy channels ("Academy TAC 1") aren't part of it. A-TAC 1-3 are LSSD channels, so they're kept
+    .filter((ch) => !/\bacademy\b/i.test(ch.name));
 }
 
 // The markers: the tactical channels ticked in Settings (cfg.tacShown, by short name like "TAC 1" or full channel
