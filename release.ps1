@@ -35,6 +35,8 @@ if (git tag --list "v$version") { Fail "v$version is already released (there's a
 if (-not $NoChangelog -and -not ((Get-Content changelog.json -Raw | ConvertFrom-Json) | Where-Object { $_.version -eq $version })) {
   Fail "changelog.json has no entry for v$version. Add one (newest first), then run this again."
 }
+node scripts/changelog-md.js # CHANGELOG.md, the version history as shown on GitHub
+if ($LASTEXITCODE -ne 0) { Fail "Couldn't write CHANGELOG.md from changelog.json." }
 foreach ($f in (Get-ChildItem *.js, tauri-test\*.js, tauri-test\shim\*.js)) {
   node --check $f.FullName
   if ($LASTEXITCODE -ne 0) { Fail "$($f.Name) has a syntax error." }

@@ -3,7 +3,8 @@
 A TeamSpeak 3 overlay for FiveM roleplay. It sits on top of the game and shows who's in your TeamSpeak channel
 and who's talking or whispering to you. It also alerts you to things you shouldn't miss in the in-game chat.
 
-Free and open source under the [MIT licence](LICENSE). Windows only.
+Free and open source under the [MIT licence](LICENSE). Windows only. What changed in each version:
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 

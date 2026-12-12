@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.3.1-beta",
+    "date": "2026-12-12",
+    "added": [
+      "TAC tracker: LSSD's A-TAC 1-3 can now be ticked too (Settings → Overlay → TAC tracker, under LSSD). Channels named \"Academy\" are still left out. Thanks to JugnatRets.",
+      {
+        "title": "Developer mode",
+        "text": "a new Developer tab in Settings with a switch that shows the overlay without FiveM running, for trying things out. Features that need the in-game chat don't work while the game is closed. Off by default. Thanks to JugnatRets.",
+        "how": "Settings → Developer"
+      }
+    ],
+    "changed": [
+      "Security: the overlay windows can no longer use the app's file, program and network access (only its hidden background page can), and each page only runs its own scripts, so nothing slipped into a TeamSpeak name or chat line can run. Thanks to JugnatRets."
+    ],
+    "removed": [
+      "Leftover licence code (signature checking and encrypted storage) that nothing used any more."
+    ]
+  },
+  {
     "version": "1.3.0",
     "date": "2026-11-29",
     "changed": [
