@@ -1,9 +1,10 @@
 ﻿// TS3 Overlay on Tauri. The app itself is the same JavaScript as the Electron build (main.js, ts3.js,
-// chatwatch.js, licence.js and every page, unchanged). It runs in a hidden "backend" page; this file gives
-// it what Electron and Node gave it: windows, tray, hotkeys, files, processes, sockets, encryption.
+// chatwatch.js and every page, unchanged). It runs in a hidden "backend" page; this file gives it what
+// Electron and Node gave it: windows, tray, hotkeys, files, processes, sockets.
 //
 // The backend calls in two ways:
-//   - synchronous calls (Node's fs.readFileSync etc.): a blocking request to tso://op, answered by `op()`
+//   - synchronous calls (Node's fs.readFileSync etc.): a blocking request to tso://op, answered by `op()`.
+//     Only the backend page may make them (see main()): the visible pages talk to it with events instead.
 //   - events back to it (socket data, hotkeys, tray clicks...): emit() -> "tso-ev"
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -427,29 +428,6 @@ fn op(name: &str, a: &Value) -> R {
             };
             Ok(json!(B64.encode(out)))
         }
-        "ed.verify" => {
-            // SPKI PEM for Ed25519: the raw 32-byte key is the end of the DER
-            let pem: String = s(a, "key").lines().filter(|l| !l.starts_with("-----")).collect();
-            let der = B64.decode(pem.trim()).map_err(|e| err("EINVAL", e))?;
-            if der.len() < 32 {
-                return Ok(json!(false));
-            }
-            let key: [u8; 32] = der[der.len() - 32..].try_into().unwrap();
-            let sig = B64.decode(s(a, "s")).map_err(|e| err("EINVAL", e))?;
-            let data = B64.decode(s(a, "d")).map_err(|e| err("EINVAL", e))?;
-            let ok = (|| {
-                let vk = ed25519_dalek::VerifyingKey::from_bytes(&key).ok()?;
-                let sig = ed25519_dalek::Signature::from_slice(&sig).ok()?;
-                vk.verify_strict(&data, &sig).ok()
-            })()
-            .is_some();
-            Ok(json!(ok))
-        }
-        "safe.enc" => win::oscrypt::encrypt(&s(a, "dir"), &s(a, "t")).map(|v| json!(B64.encode(v))).ok_or_else(|| err("ECRYPT", "Error while encrypting the text provided to encryptString.")),
-        "safe.dec" => {
-            let d = B64.decode(s(a, "b")).map_err(|e| err("EINVAL", e))?;
-            win::oscrypt::decrypt(&s(a, "dir"), &d).map(|t| json!(t)).ok_or_else(|| err("ECRYPT", "Error while decrypting the ciphertext provided to safeStorage.decryptString."))
-        }
         // ---- TeamSpeak's settings.db (friends) ----
         "sqlite.all" => {
             let db = rusqlite::Connection::open_with_flags(s(a, "p"), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(|e| err("ESQL", e))?;
@@ -622,7 +600,14 @@ fn main() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
-        .register_asynchronous_uri_scheme_protocol("tso", |_ctx, req, responder| {
+        .register_asynchronous_uri_scheme_protocol("tso", |ctx, req, responder| {
+            // Only the hidden backend page may use these calls: they read and write files, run programs and open
+            // connections. The visible pages show text from other people (TeamSpeak names, in-game chat) and only
+            // ever talk to the backend with events (shim/preload.js), so a request from one of them is refused.
+            if ctx.webview_label() != "backend" {
+                responder.respond(tauri::http::Response::builder().status(403).body(Vec::new()).unwrap());
+                return;
+            }
             let preflight = req.method() == "OPTIONS";
             let body = req.body().clone();
             std::thread::spawn(move || {

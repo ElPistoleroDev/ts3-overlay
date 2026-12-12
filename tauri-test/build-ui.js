@@ -1,8 +1,9 @@
 // Puts the app together for Tauri from the real app's files in the folder above (nothing is copied by hand, so
 // both builds always run the same code):
 //   dist/backend.html  main.js + ts3.js + chatwatch.js on top of shim/backend.js
-//   dist/*.html        every page as it is, minus its CSP tag (Tauri's messaging needs to get through)
+//   dist/*.html        every page as it is, with a stricter CSP tag (see pageCsp)
 //   dist/changelog.json
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -11,12 +12,27 @@ const out = path.join(__dirname, 'dist');
 const PAGES = ['overlay', 'whisper', 'history', 'priority', 'notepad', 'stolen', 'plate', 'settings', 'update'];
 const MODULES = ['main', 'ts3', 'chatwatch']; // (download.js is done in Rust: see shim/backend.js)
 
+// The pages show text from other people (TeamSpeak names, in-game chat), so each gets a CSP that only lets its own
+// script run, by its hash: nothing slipped into the page can run, even an onerror="..." attribute. Besides the app
+// itself, a page may only reach Tauri's messaging (ipc:). Tauri's own scripts and shim/preload.js are added by
+// WebView2 before the page loads, so the page's CSP doesn't apply to them.
+function pageCsp(page, html) {
+  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  if (!scripts.length || scripts.some((m) => m[1].trim())) throw new Error(`${page}.html: expected only plain inline <script> tags`);
+  // The browser hashes the script as parsed, where Windows line endings are already plain \n
+  const hashes = scripts.map((m) => `'sha256-${crypto.createHash('sha256').update(m[2].replace(/\r\n?/g, '\n'), 'utf8').digest('base64')}'`);
+  const csp = `default-src 'self'; style-src 'unsafe-inline'; script-src ${hashes.join(' ')}; connect-src 'self' ipc: http://ipc.localhost`;
+  const tag = /<meta http-equiv="Content-Security-Policy"[^>]*>/i;
+  if (!tag.test(html)) throw new Error(`${page}.html has no Content-Security-Policy tag`);
+  return html.replace(tag, `<meta http-equiv="Content-Security-Policy" content="${csp}">`);
+}
+
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out);
 
 for (const p of PAGES) {
-  const html = fs.readFileSync(path.join(root, `${p}.html`), 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>\s*/i, '');
-  fs.writeFileSync(path.join(out, `${p}.html`), html);
+  const html = fs.readFileSync(path.join(root, `${p}.html`), 'utf8');
+  fs.writeFileSync(path.join(out, `${p}.html`), pageCsp(p, html));
 }
 fs.copyFileSync(path.join(root, 'changelog.json'), path.join(out, 'changelog.json'));
 

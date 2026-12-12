@@ -183,8 +183,6 @@
       return h;
     },
     randomBytes(n) { const b = new Buffer(n); globalThis.crypto.getRandomValues(b); return b; },
-    createPublicKey: (pem) => ({ pem: String(pem) }),
-    verify: (_alg, data, key, sig) => call('ed.verify', { key: key.pem, d: toB64(bytesOf(data)), s: toB64(bytesOf(sig)) }),
   };
 
   // ---------- child_process ----------
@@ -546,13 +544,7 @@
     close() {}
     static isSupported() { return true; }
   }
-  const safeStorage = {
-    isEncryptionAvailable: () => true,
-    encryptString: (t) => Buffer._wrap(fromB64(call('safe.enc', { dir: app.getPath('userData'), t: String(t) }))),
-    decryptString: (b) => call('safe.dec', { dir: app.getPath('userData'), b: toB64(b) }),
-  };
-
-  const electron = { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, nativeImage, screen, shell, clipboard, Notification, safeStorage };
+  const electron = { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, nativeImage, screen, shell, clipboard, Notification };
 
   // ---------- electron-updater (only used to check: same rules as its generic provider) ----------
   function cmpSemver(a, b) {

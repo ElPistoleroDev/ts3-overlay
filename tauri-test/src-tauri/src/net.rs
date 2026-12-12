@@ -1,6 +1,6 @@
 // Network for the background page, which can't do these itself: TeamSpeak's ClientQuery socket (Node's net),
-// FiveM's DevTools WebSocket (it refuses browser pages' Origin), requests to the licence server (no CORS there)
-// and update downloads. Everything reports back as events to the background page.
+// FiveM's DevTools WebSocket (it refuses browser pages' Origin), and HTTP requests: the update check and its
+// downloads. Everything reports back as events to the background page.
 use crate::emit;
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use futures_util::{SinkExt, StreamExt};
