@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.3.1-beta.1",
+    "date": "2026-12-13",
+    "added": [
+      {
+        "title": "Chat tester",
+        "text": "in developer mode, a window to type in-game chat lines without FiveM and see what each one does: callsign and priority alerts, the radio log, panic alarms and stolen vehicles. It can stand in a TeamSpeak name to try other callsigns. Lines from it are marked as simulated and aren't kept. Thanks to JugnatRets.",
+        "how": "Settings → Developer, or the tray menu while developer mode is on"
+      },
+      {
+        "title": "Developer log",
+        "text": "in developer mode, an optional detailed log of what the overlay does (TeamSpeak, chat lines checked, what's shown and why, hotkeys, settings saved), one file a day, in a folder you choose. Nothing is sent anywhere. Thanks to JugnatRets.",
+        "how": "Settings → Developer → Save a developer log"
+      }
+    ],
+    "changed": [
+      "Callsign alerts: callsigns that start with letters, like D4N1, now also match their short form (\"Nora 1\"), as 2L51 already matched \"Lincoln 51\". Thanks to JugnatRets."
+    ],
+    "fixed": [
+      "Callsign alerts: a callsign like 117B no longer alerts on just \"Boy\" or \"B\", which come up all the time. Thanks to JugnatRets."
+    ]
+  },
+  {
     "version": "1.3.1-beta",
     "date": "2026-12-12",
     "added": [

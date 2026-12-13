@@ -3,6 +3,21 @@
 Every version of TS3 Overlay, newest first. Beta versions (`-beta`) are released on GitHub as pre-releases.
 This file is generated from `changelog.json` by `scripts/changelog-md.js`; edit that file instead.
 
+## 1.3.1-beta.1 - 2026-12-13
+
+### Added
+
+- **Chat tester**: in developer mode, a window to type in-game chat lines without FiveM and see what each one does: callsign and priority alerts, the radio log, panic alarms and stolen vehicles. It can stand in a TeamSpeak name to try other callsigns. Lines from it are marked as simulated and aren't kept. Thanks to JugnatRets. (Settings → Developer, or the tray menu while developer mode is on)
+- **Developer log**: in developer mode, an optional detailed log of what the overlay does (TeamSpeak, chat lines checked, what's shown and why, hotkeys, settings saved), one file a day, in a folder you choose. Nothing is sent anywhere. Thanks to JugnatRets. (Settings → Developer → Save a developer log)
+
+### Changed
+
+- Callsign alerts: callsigns that start with letters, like D4N1, now also match their short form ("Nora 1"), as 2L51 already matched "Lincoln 51". Thanks to JugnatRets.
+
+### Fixed
+
+- Callsign alerts: a callsign like 117B no longer alerts on just "Boy" or "B", which come up all the time. Thanks to JugnatRets.
+
 ## 1.3.1-beta - 2026-12-12
 
 ### Added
