@@ -9,7 +9,7 @@ const path = require('path');
 
 const root = path.join(__dirname, '..');
 const out = path.join(__dirname, 'dist');
-const PAGES = ['overlay', 'whisper', 'history', 'priority', 'notepad', 'stolen', 'plate', 'settings', 'update'];
+const PAGES = ['overlay', 'whisper', 'history', 'priority', 'notepad', 'stolen', 'plate', 'settings', 'update', 'chat-tester'];
 const MODULES = ['main', 'ts3', 'chatwatch']; // (download.js is done in Rust: see shim/backend.js)
 
 // The pages show text from other people (TeamSpeak names, in-game chat), so each gets a CSP that only lets its own

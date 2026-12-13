@@ -306,7 +306,7 @@
           <details>
             <summary>Advanced matching</summary>
             <label class="check"><input id="phoneticCallsigns" type="checkbox"> Match phonetic callsigns ("2 Lincoln 51", "2-L-51" for 2L51)</label>
-            <label class="check"><input id="shortCallsigns" type="checkbox"> Match without the leading number ("Lincoln 51" for 2L51)</label>
+            <label class="check"><input id="shortCallsigns" type="checkbox"> Match without the leading part ("Lincoln 51" for 2L51, "Nora 1" for D4N1; not for callsigns like 117B)</label>
             <label class="check"><input id="ignoreOwnMessages" type="checkbox"> Ignore messages I send myself</label>
             <label class="field"><span>My character names</span><input id="characterName" type="text" placeholder="Auto from TeamSpeak name"></label>
             <p class="help" id="charHelp"></p>
@@ -448,7 +448,33 @@
       <p class="intro">For testing the overlay. Leave this off for normal use.</p>
       <div class="card">
         <label class="check"><input id="devMode" type="checkbox"> Developer mode</label>
-        <p class="help">Shows the overlay without FiveM running. Features requiring in-game chat will not work.</p>
+        <p class="help">Shows the overlay without FiveM running. Not all in-game features might work.</p>
+      </div>
+      <div class="card">
+        <h3>Developer log</h3>
+        <div class="dep" data-dep="devMode">
+          <label class="check"><input id="devLog" type="checkbox"> Save a developer log</label>
+          <p class="help">While developer mode is on, keeps a detailed record of what the overlay does: TeamSpeak, the chat lines it checks, FiveM, which boxes are shown and why, hotkeys pressed and warnings. One file a day. Nothing is sent anywhere.</p>
+        </div>
+        <div class="dep" data-dep="devMode devLog">
+          <label class="field"><span>Folder</span><input id="devLogDir" type="text" spellcheck="false"></label>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px">
+            <button class="ghost" id="pickLogDir" type="button">Choose folder…</button>
+            <button class="ghost" id="openLogDir" type="button">Open folder</button>
+            <button class="ghost" id="defaultLogDir" type="button">Use default</button>
+          </div>
+          <p class="help" id="devLogWhere"></p>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Chat tester</h3>
+        <div class="dep" data-dep="devMode">
+          <p class="help" style="margin-top:0">A window to type in-game chat lines without FiveM. Each one goes through the same checks as the game's chat (callsign and priority alerts, the radio log, panic alarms, stolen vehicles), and you see what it did.</p>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px">
+            <button class="ghost" id="openChatTester" type="button">Open chat tester</button>
+            <span class="help" id="chatTesterStatus" style="margin:0"></span>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -499,14 +525,14 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const text = ['apiKey', 'host', 'hotkeyToggle', 'hotkeyEdit', 'hotkeyAlerts', 'hotkeyHistory', 'hotkeyNotepad', 'hotkeyStolen', 'gameCursorKey', 'callsign', 'callsignExtra', 'characterName', 'alertSound', 'messageSound',
-    'priorityPhrases', 'priorityChannels', 'prioritySound', 'hotkeyDismiss', 'tacAlertSound', 'hotkeyTac', 'hotkeyRadio', 'hotkeyPlate'];
+    'priorityPhrases', 'priorityChannels', 'prioritySound', 'hotkeyDismiss', 'tacAlertSound', 'hotkeyTac', 'hotkeyRadio', 'hotkeyPlate', 'devLogDir'];
   const nums = ['port', 'width', 'opacity', 'scale', 'maxRows', 'alertVolume', 'alertCooldown', 'whisperLinger', 'whisperScale',
     'historyCount', 'historyScale', 'historySeconds', 'alertsPanelCount', 'alertsPanelSeconds', 'messageSeconds',
     'prioritySeconds', 'priorityCooldown', 'priorityScale', 'notepadScale', 'stolenMinutes', 'stolenCount', 'stolenScale', 'tacMin'];
   const checks = ['talkingFirst', 'onlyTalking', 'hideSelf', 'showServerName', 'showToasts', 'notepad', 'stolenBox', 'stolenSpotted', 'betaUpdates', 'whisperInList', 'whisperPopup', 'whisperHistory',
     'showPokes', 'showPrivateMessages', 'showChannelMessages', 'showServerMessages', 'friendAlerts',
     'callsignAlerts', 'alertSpokenTo', 'phoneticCallsigns', 'shortCallsigns', 'ignoreOwnMessages', 'alertPopup', 'startWithWindows', 'onlyWithFiveM',
-    'priorityAlerts', 'priorityHQ', 'priorityPanic', 'tacTracker', 'tacAlert', 'mutedWarning', 'shiftTimer', 'lastPanic', 'devMode'];
+    'priorityAlerts', 'priorityHQ', 'priorityPanic', 'tacTracker', 'tacAlert', 'mutedWarning', 'shiftTimer', 'lastPanic', 'devMode', 'devLog'];
 
   const escA = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // FiveM's screen type changed while Settings is open
@@ -586,9 +612,9 @@
     if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('settingsSearch').focus(); $('settingsSearch').select(); }
   });
 
-  // Grey out options whose on/off switch is off
+  // Grey out options whose on/off switch is off (data-dep can name more than one: all have to be on)
   const syncDeps = () => {
-    for (const el of document.querySelectorAll('.dep')) el.classList.toggle('off', !$(el.dataset.dep).checked);
+    for (const el of document.querySelectorAll('.dep')) el.classList.toggle('off', !el.dataset.dep.split(' ').every((id) => $(id).checked));
   };
 
   const syncVals = () => {
@@ -631,10 +657,41 @@
     $('fullscreenWarn').hidden = cfg.fiveMFullscreen !== true;
     clHotkeys = cfg;
     renderChangelog(cfg.changelog || [], cfg.appVersion);
+    devLogDefault = cfg.devLogDirDefault || '';
+    devLogSaved = cfg.devLogDir || '';
+    devLogErr = cfg.devLogError || '';
     syncVals();
     syncDeps();
+    syncLogWhere();
     savedSnapshot = formSnapshot();
   });
+
+  // Developer log: where it's going, as typed (blank, or not a full path, = the app's own folder)
+  let devLogDefault = '';
+  let devLogSaved = '';
+  let devLogErr = ''; // the saved folder couldn't be written to
+  const syncLogWhere = () => {
+    const d = $('devLogDir').value.trim();
+    $('devLogDir').placeholder = devLogDefault;
+    $('devLogWhere').textContent = !d ? `Saving to the app's own folder: ${devLogDefault}`
+      : /^([a-zA-Z]:[\\/]|\\\\[^\\/])/.test(d) ? `Saving to ${d}`
+      : `"${d}" isn't a full folder path (like D:\\Logs), so the app's own folder is used: ${devLogDefault}`;
+    if (devLogErr && d === devLogSaved) $('devLogWhere').textContent += ` It couldn't be written to last time (${devLogErr}).`;
+  };
+  const setLogDir = (v) => {
+    $('devLogDir').value = v;
+    $('devLogDir').dispatchEvent(new Event('input', { bubbles: true })); // (counts as a change, like typing it)
+  };
+  $('pickLogDir').onclick = async () => {
+    const picked = await window.ts.pickLogFolder($('devLogDir').value.trim());
+    if (picked) setLogDir(picked);
+  };
+  $('defaultLogDir').onclick = () => setLogDir('');
+  $('openChatTester').onclick = async () => { $('chatTesterStatus').textContent = await window.ts.openChatTester(); };
+  $('openLogDir').onclick = async () => {
+    const problem = await window.ts.openLogFolder($('devLogDir').value.trim());
+    if (problem) $('devLogWhere').textContent = problem;
+  };
 
   // Unsaved-changes hint: compares the form with what was last loaded/saved, so undoing a change clears it
   const formSnapshot = () => JSON.stringify([
@@ -688,6 +745,7 @@
   document.querySelector('main').addEventListener('input', () => {
     syncVals();
     syncDeps();
+    syncLogWhere();
     const dirty = savedSnapshot !== null && formSnapshot() !== savedSnapshot;
     $('dirty').textContent = dirty ? 'Unsaved changes' : '';
     if (dirty) $('msg').textContent = '';
@@ -827,6 +885,9 @@
     cfg.width = Math.min(800, Math.max(160, cfg.width || 260));
     await window.ts.saveConfig(cfg);
     savedSnapshot = formSnapshot();
+    devLogSaved = cfg.devLogDir;
+    devLogErr = ''; // (not known for the folder just saved until something is written there)
+    syncLogWhere();
     $('dirty').textContent = '';
     $('msg').textContent = 'Saved ✓';
     setTimeout(() => ($('msg').textContent = ''), 1500);

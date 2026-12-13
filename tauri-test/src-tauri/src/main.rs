@@ -463,6 +463,30 @@ fn op(name: &str, a: &Value) -> R {
             Ok(Value::Null)
         }
         "shell.open" => Ok(json!(win::open_path(&s(a, "p")))),
+        // ---- Electron's dialog.showOpenDialog, for a folder (Settings → Developer → Choose folder…) ----
+        // Answers straight away and sends the choice back as a "dialog" event, so the backend isn't held up while
+        // the dialog is open
+        "dialog.folder" => {
+            let id = s(a, "id");
+            let mut d = rfd::AsyncFileDialog::new();
+            let title = s(a, "title");
+            if !title.is_empty() {
+                d = d.set_title(title);
+            }
+            let dir = s(a, "dir");
+            if !dir.is_empty() {
+                d = d.set_directory(dir);
+            }
+            if let Ok(w) = window(&s(a, "win")) {
+                d = d.set_parent(&w);
+            }
+            let picked = d.pick_folder();
+            tauri::async_runtime::spawn(async move {
+                let path = picked.await.map(|f| f.path().to_string_lossy().into_owned());
+                emit(json!({ "t": "dialog", "id": id, "path": path }));
+            });
+            Ok(Value::Null)
+        }
         "shell.lnk" => {
             // WScript.Shell writes the .lnk; the values go in as environment variables so nothing needs quoting
             let script = "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:TSO_LNK);$s.TargetPath=$env:TSO_TARGET;$s.Arguments=$env:TSO_ARGS;$s.WorkingDirectory=$env:TSO_CWD;$s.Description=$env:TSO_DESC;$s.Save()";
