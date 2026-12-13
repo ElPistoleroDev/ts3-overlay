@@ -426,6 +426,8 @@
       <div class="card">
         <label class="check"><input id="startWithWindows" type="checkbox"> Start with Windows (runs quietly in the tray)</label>
         <label class="check"><input id="onlyWithFiveM" type="checkbox"> Only show the overlay while FiveM is running</label>
+        <label class="check"><input id="onlyWithTeamSpeak" type="checkbox"> Only show the overlay while TeamSpeak is open</label>
+        <p class="help">Hidden until you open TeamSpeak, and again once you close it. To use the overlay without FiveM, turn this on and the FiveM option above off.</p>
       </div>
     </section>
 
@@ -531,7 +533,7 @@
     'prioritySeconds', 'priorityCooldown', 'priorityScale', 'notepadScale', 'stolenMinutes', 'stolenCount', 'stolenScale', 'tacMin'];
   const checks = ['talkingFirst', 'onlyTalking', 'hideSelf', 'showServerName', 'showToasts', 'notepad', 'stolenBox', 'stolenSpotted', 'betaUpdates', 'whisperInList', 'whisperPopup', 'whisperHistory',
     'showPokes', 'showPrivateMessages', 'showChannelMessages', 'showServerMessages', 'friendAlerts',
-    'callsignAlerts', 'alertSpokenTo', 'phoneticCallsigns', 'shortCallsigns', 'ignoreOwnMessages', 'alertPopup', 'startWithWindows', 'onlyWithFiveM',
+    'callsignAlerts', 'alertSpokenTo', 'phoneticCallsigns', 'shortCallsigns', 'ignoreOwnMessages', 'alertPopup', 'startWithWindows', 'onlyWithFiveM', 'onlyWithTeamSpeak',
     'priorityAlerts', 'priorityHQ', 'priorityPanic', 'tacTracker', 'tacAlert', 'mutedWarning', 'shiftTimer', 'lastPanic', 'devMode', 'devLog'];
 
   const escA = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
