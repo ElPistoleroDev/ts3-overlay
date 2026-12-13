@@ -69,7 +69,7 @@
     <div class="presets" id="presets"></div>
     <p class="help">Examples fill in the line below with your own callsign, name and settings. Edit it if you like, then send.</p>
     <div class="row" style="margin-top:10px">
-      <input id="line" type="text" spellcheck="false" placeholder="e.g. Henry Warren says: 2L51, can you respond?">
+      <input id="line" type="text" spellcheck="false" placeholder="e.g. Alejandra Vargas says: 2L51, can you respond?">
       <button class="btn" id="send" type="button">Send</button>
     </div>
     <label class="check"><input id="stamp" type="checkbox" checked> Add the time in front, like the game does ([20:52:00])</label>
@@ -97,7 +97,20 @@
   const timeTag = () => { const d = new Date(); return `[${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}]`; };
   let info = null;
 
+  // Who says the example lines: one of these at random, each time an example is picked
+  const PEOPLE = ['Alejandra Vargas', 'Nicholas Sutherland', 'Mitchel Choi', 'Dylan Carver', 'Erik Russo', 'Jordan Hughes', 'Zachary Delahunt'];
+  let lastPerson = '';
+  function somebody() {
+    // not you: a name sharing one of your names would count as your own message
+    const isMe = (n) => info.names.some((m) => n.toLowerCase().split(' ').includes(m.toLowerCase()) || n.toLowerCase() === m.toLowerCase());
+    const people = PEOPLE.filter((n) => !isMe(n));
+    const pool = people.length > 1 ? people.filter((n) => n !== lastPerson) : people.length ? people : PEOPLE;
+    lastPerson = pool[Math.floor(Math.random() * pool.length)];
+    return lastPerson;
+  }
+
   // Example lines in the shapes the overlay recognises, using your own callsign, name, channel and phrase
+  // (each is made with the name of whoever says it)
   function examples() {
     const cs = info.keywords[0] || '2L51';
     const me = info.names[0] || 'Gaspar Mireles';
@@ -105,26 +118,26 @@
     const phrase = info.phrases[0] || 'officer down';
     const plate = info.stolenPlates[0] || 'YQU930';
     return [
-      ['Ordinary chat', 'Henry Warren says: Anyone seen my keys?'],
-      ['Says your callsign', `Henry Warren says: ${cs}, can you swing by Legion Square?`],
-      ['Talks to you', `Emma Myers says (to ${me}): Got a minute?`],
-      ['Radio call', `** [S: 1 | CH: ${ch}] Henry Warren says: ${cs}, show me en route.`],
-      ['Priority phrase on the radio', `** [S: 1 | CH: ${ch}] Henry Warren says: ${phrase}, Grove Street!`],
-      ['HQ dispatch', `**HQ Milena Torres: ${cs}, respond to a 10-50 on Route 68.`],
-      ['Panic alarm', '[LSSD PANIC ALARM] Deputy Sheriff Ryleigh Hearst activated their panic alarm at Rancho'],
-      ['Stolen vehicle report', '[DISPATCH] Brian Garcia has reported a Bravado Buffalo SX plate YQU930 as stolen as a law enforcement officer.'],
-      ['Stolen plate spotted', `** [S: 1 | CH: ${ch}] Henry Warren says: 10-28 on ${plate}, heading north on Elgin.`],
-      ['Your own message', `${me} says: ${cs} en route.`],
+      ['Ordinary chat', (who) => `${who} says: Anyone seen my keys?`],
+      ['Says your callsign', (who) => `${who} says: ${cs}, can you swing by Legion Square?`],
+      ['Talks to you', (who) => `${who} says (to ${me}): Got a minute?`],
+      ['Radio call', (who) => `** [S: 1 | CH: ${ch}] ${who} says: ${cs}, show me en route.`],
+      ['Priority phrase on the radio', (who) => `** [S: 1 | CH: ${ch}] ${who} says: ${phrase}, Grove Street!`],
+      ['HQ dispatch', (who) => `**HQ ${who}: ${cs}, respond to a 10-50 on Route 68.`],
+      ['Panic alarm', (who) => `[LSSD PANIC ALARM] Deputy Sheriff ${who} activated their panic alarm at Rancho`],
+      ['Stolen vehicle report', (who) => `[DISPATCH] ${who} has reported a Bravado Buffalo SX plate YQU930 as stolen as a law enforcement officer.`],
+      ['Stolen plate spotted', (who) => `** [S: 1 | CH: ${ch}] ${who} says: 10-28 on ${plate}, heading north on Elgin.`],
+      ['Your own message', () => `${me} says: ${cs} en route.`],
     ];
   }
 
   function renderPresets() {
     $('presets').textContent = '';
-    for (const [label, line] of examples()) {
+    for (const [label, make] of examples()) {
       const b = el('button', 'ghost', label);
       b.type = 'button';
-      b.title = line;
-      b.onclick = () => { $('line').value = line; $('line').focus(); };
+      b.title = make('(a random name)');
+      b.onclick = () => { $('line').value = make(make.length ? somebody() : ''); $('line').focus(); };
       $('presets').append(b);
     }
   }
