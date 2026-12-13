@@ -979,11 +979,15 @@ function keywordRegex(k) {
   if (cfg.phoneticCallsigns && /^[a-z0-9]+$/i.test(compact) && /\d/.test(compact) && /[a-z]/i.test(compact)) {
     const tokens = compact.match(/\d+|[a-z]/gi);
     const part = (t) => (/\d/.test(t) ? t : `(?:${[t, ...PHONETIC[t.toUpperCase()]].map(escapeRe).join('|')})`);
-    // Leading division number may be dropped ("Lincoln 51" for 2L51), but not swapped for another
-    // number: the lookbehind stops "3 Lincoln 51" from matching.
-    if (cfg.shortCallsigns && tokens.length > 1 && /^\d/.test(tokens[0])) {
-      const [lead, ...rest] = tokens;
-      core = `(?:${lead}[\\s-]*|(?<!\\d[\\s-]*))` + rest.map(part).join('[\\s-]*');
+    const join = (ts) => ts.map(part).join('[\\s-]*');
+    // The leading part, up to the first number, may be dropped: "Lincoln 51" for 2L51, "Nora 1" for D4N1. Only if a
+    // number still follows the letters, though: 117B would be just "Boy" (or "B"), which is said all the time.
+    // It can't be swapped for another one: the lookbehind stops "3 Lincoln 51" and "D5 Nora 1" from matching.
+    const first = tokens.findIndex((t) => /\d/.test(t));
+    const lead = tokens.slice(0, first + 1);
+    const rest = tokens.slice(first + 1);
+    if (cfg.shortCallsigns && rest.some((t) => /\d/.test(t))) {
+      core = `(?:${join(lead)}[\\s-]*|(?<!\\d[\\s-]*))` + join(rest);
     } else {
       core = tokens.map(part).join('[\\s-]*');
     }
