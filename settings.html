@@ -466,6 +466,16 @@
           <p class="help" id="devLogWhere"></p>
         </div>
       </div>
+      <div class="card">
+        <h3>Chat tester</h3>
+        <div class="dep" data-dep="devMode">
+          <p class="help" style="margin-top:0">A window to type in-game chat lines without FiveM. Each one goes through the same checks as the game's chat (callsign and priority alerts, the radio log, panic alarms, stolen vehicles), and you see what it did.</p>
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px">
+            <button class="ghost" id="openChatTester" type="button">Open chat tester</button>
+            <span class="help" id="chatTesterStatus" style="margin:0"></span>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- About -->
@@ -677,6 +687,7 @@
     if (picked) setLogDir(picked);
   };
   $('defaultLogDir').onclick = () => setLogDir('');
+  $('openChatTester').onclick = async () => { $('chatTesterStatus').textContent = await window.ts.openChatTester(); };
   $('openLogDir').onclick = async () => {
     const problem = await window.ts.openLogFolder($('devLogDir').value.trim());
     if (problem) $('devLogWhere').textContent = problem;

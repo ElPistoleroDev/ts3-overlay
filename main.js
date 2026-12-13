@@ -933,8 +933,21 @@ function applyLoginItem() {
 
 // First [TAG] in the TeamSpeak name that contains a digit, e.g. "[2L51] G. Mireles" -> "2L51".
 // Tags without digits like [OFF] are status markers, not callsigns.
+// ---- Chat tester (developer mode; see openChatTester) ----
+let testerWin = null;
+let simulating = false; // true while a line from the chat tester is being handled
+let chatTrace = null; // what happened to that line, for the tester to show
+let pretendTsName = null; // the tester's stand-in for your TeamSpeak name (null = the real one)
+// Your TeamSpeak name, for your callsign, your surname and whether you're on duty
+const myTsName = () => (cfg.devMode && pretendTsName != null ? pretendTsName : lastState?.myName || '');
+// One thing that happened to a chat line: to the developer log, and to the chat tester if the line came from it
+function chatNote(text) {
+  devLog(simulating ? 'simulated chat' : 'chat', text);
+  chatTrace?.push(text);
+}
+
 function detectCallsign() {
-  const name = lastState?.myName || '';
+  const name = myTsName();
   for (const m of name.matchAll(/\[([^\]]+)\]/g)) if (/\d/.test(m[1])) return m[1].trim();
   return '';
 }
@@ -981,7 +994,7 @@ function keywordRegex(k) {
 // Surname from your TeamSpeak name, ignoring tags, bracketed notes and nicknames after / or |:
 //   "[2L51] G. Mireles (Test)" -> "Mireles", "[240K93] E. Sledge / Jugz" -> "Sledge"
 function tsSurname() {
-  const name = (lastState?.myName || '')
+  const name = myTsName()
     .replace(/\[[^\]]*\]|\([^)]*\)|\{[^}]*\}/g, ' ') // [tags] (notes) {notes}
     .split(/[\/|]/)[0]; // "Name / Nickname"
   const words = name.split(/\s+/).map((w) => w.replace(/[^\p{L}'-]/gu, '')).filter((w) => w.length > 1);
@@ -1015,9 +1028,11 @@ function isMyMessage(line) {
 
 // Every matching chat line and what was done with it, to diagnose unexpected (or missing) beeps.
 function logAlert(result, keyword, line) {
-  const entry = `${new Date().toLocaleString()} | ${result} | keyword "${keyword}" | my name "${myChatName()}" | ${line}\n`;
+  const what = simulating ? `${result} (simulated)` : result;
+  const entry = `${new Date().toLocaleString()} | ${what} | keyword "${keyword}" | my name "${myChatName()}" | ${line}\n`;
   fs.appendFile(path.join(app.getPath('userData'), 'alerts.log'), entry, () => {});
-  devLog('alert', `→ ${result} | keyword "${keyword}" | my name "${myChatName()}"`);
+  devLog('alert', `→ ${what} | keyword "${keyword}" | my name "${myChatName()}"`);
+  chatTrace?.push(`→ ${result} (keyword "${keyword}")`);
 }
 
 // True if the line is addressed to you: "Emma Myers says (to Gaspar Mireles): …"
@@ -1049,7 +1064,7 @@ const radioText = (line) => line
 // On duty = your TeamSpeak name has a callsign tag (e.g. [2L51]) and no [OFF] tag.
 // A callsign typed into Settings doesn't count, so it can't keep priority alerts on while off duty.
 function isOnDuty() {
-  const name = lastState?.myName || '';
+  const name = myTsName();
   return !/\[\s*OFF\s*\]/i.test(name) && !!detectCallsign();
 }
 
@@ -1099,7 +1114,10 @@ function checkPriority(line) {
     logAlert('skipped priority (off duty)', phrase, line);
     return false;
   }
-  if (isMyMessage(line)) return true; // your own radio calls: expected, and not logged
+  if (isMyMessage(line)) { // your own radio calls: expected, and not in alerts.log
+    chatNote(`→ priority "${phrase}" in your own radio call: ignored`);
+    return true;
+  }
   const now = Date.now();
   if (now - (lastPriority.get(key) || 0) < cfg.priorityCooldown * 1000) {
     logAlert('skipped priority (cooldown)', phrase, line);
@@ -1229,7 +1247,8 @@ let radioLog = []; // newest first: { at, source, text }
 function recordRadio(line) {
   const source = radioSource(line);
   if (!source) return;
-  radioLog = [{ at: Date.now(), source, text: radioText(line) }, ...radioLog].slice(0, 20);
+  radioLog = [{ at: Date.now(), source, text: radioText(line), sim: simulating || undefined }, ...radioLog].slice(0, 20);
+  chatTrace?.push(`→ radio (${source}): added to the radio log`);
   if (alertsPanelOpen && panelKind === 'radio') sendAlertsPanel();
 }
 
@@ -1282,12 +1301,15 @@ function loadStolen() {
   }
 }
 
+// Test reports (from Settings, or the chat tester's) aren't kept
+const saveStolen = () => fs.writeFile(stolenPath(), JSON.stringify(stolenReports.filter((r) => !r.until && !r.sim)), () => {});
+
 function addStolen(report) {
   // The same report twice in a row (e.g. repeated by the server) is listed once
   const dupe = stolenReports.find((r) => r.vehicle === report.vehicle && r.plate === report.plate && r.phone === report.phone && report.at - r.at < 60000);
   if (dupe) return;
   stolenReports = [report, ...stolenReports].slice(0, 30);
-  fs.writeFile(stolenPath(), JSON.stringify(stolenReports.filter((r) => !r.until)), () => {});
+  saveStolen();
   sendStolen();
   updateVisibility();
 }
@@ -1304,6 +1326,7 @@ function checkStolen(line) {
     vehicle: m[3].trim(),
     plate: plate && plate === plate.toUpperCase() ? plate : undefined,
     officer: /law enforcement officer/i.test(m[5] || '') || undefined,
+    sim: simulating || undefined, // from the chat tester: listed, and spotted like a real one, but not kept
   });
   return true;
 }
@@ -1312,7 +1335,7 @@ function pruneStolen() {
   const kept = stolenReports.filter((r) => stolenExpiry(r) > Date.now());
   if (kept.length === stolenReports.length) return;
   stolenReports = kept;
-  fs.writeFile(stolenPath(), JSON.stringify(stolenReports.filter((r) => !r.until)), () => {});
+  saveStolen();
   sendStolen();
   updateVisibility();
 }
@@ -1329,8 +1352,11 @@ function checkStolenSpotted(line) {
     if (!r.plate || r.until) continue; // (test reports don't count)
     const chars = r.plate.replace(/[\s-]/g, '').split('').map(escapeRe);
     if (chars.length < 3 || !new RegExp(`(^|[^A-Za-z0-9])${chars.join('[\\s-]?')}($|[^A-Za-z0-9])`).test(line)) continue;
-    if (cfg.ignoreOwnMessages && isMyMessage(line)) return;
-    if (Date.now() - (stolenSpottedAt.get(r.plate) || 0) < 60000) continue;
+    if (cfg.ignoreOwnMessages && isMyMessage(line)) return void chatTrace?.push(`→ stolen plate ${r.plate} in your own message: ignored`);
+    if (Date.now() - (stolenSpottedAt.get(r.plate) || 0) < 60000) {
+      chatTrace?.push(`→ stolen plate ${r.plate}: already alerted in the last minute`);
+      continue;
+    }
     stolenSpottedAt.set(r.plate, Date.now());
     logAlert('STOLEN PLATE', r.plate, line);
     rememberAlert(`STOLEN ${r.plate}`, line);
@@ -1381,20 +1407,24 @@ ipcMain.on('test-stolen', () => {
 });
 
 function onChatLine(line) {
-  devLog('chat', line);
+  devLog(simulating ? 'simulated chat' : 'chat', line);
   recordRadio(line);
   const panic = panicAlarm(line);
-  if (panic && !isMyMessage(line)) recordPanic(panic.text);
-  if (checkStolen(line)) return devLog('chat', '→ stolen vehicle report');
+  if (panic && !isMyMessage(line)) {
+    recordPanic(panic.text);
+    if (simulating) lastPanicInfo.sim = true;
+    chatTrace?.push(`→ panic alarm: ${cfg.lastPanic ? 'shown as the last panic' : 'noted (the last panic line is off in Settings)'}`);
+  }
+  if (checkStolen(line)) return chatNote('→ stolen vehicle report: added to the stolen vehicles list');
   checkStolenSpotted(line);
-  if (checkPriority(line)) return devLog('chat', '→ priority alert');
+  if (checkPriority(line)) return;
   // Keywords only count in what was said; "(to Gaspar Mireles)" is handled by its own setting below
   const text = line.replace(/\(to [^)]*\)/gi, ' ');
   const hit = alertKeywords().find((k) => keywordRegex(k).test(text)) ||
     (cfg.alertSpokenTo && isSpokenToMe(line) ? '(to me)' : null);
   if (!hit) return;
   // your own lines: expected, and not in alerts.log (it was every line you said)
-  if (cfg.ignoreOwnMessages && isMyMessage(line)) return devLog('chat', `→ keyword "${hit}" ignored: your own message`);
+  if (cfg.ignoreOwnMessages && isMyMessage(line)) return chatNote(`→ keyword "${hit}" ignored: your own message`);
   rememberAlert(hit, line); // cooldown-silenced mentions still count as ones you might have missed
   const now = Date.now();
   if (now - lastAlert < cfg.alertCooldown * 1000) return logAlert('skipped (cooldown)', hit, line);
@@ -1405,6 +1435,97 @@ function onChatLine(line) {
     overlay.webContents.send('toast', { kind: 'callsign', text: line.length > 160 ? line.slice(0, 157) + '…' : line });
   }
 }
+
+// ---- Chat tester (developer mode) ----
+// A window to type in-game chat lines without FiveM: each goes through onChatLine exactly like a line read from the
+// game, so callsign alerts, priority alerts, the radio log, panic alarms and stolen vehicles can all be tried, and
+// the window shows what each line did. What a simulated line causes is marked: "(simulated)" in alerts.log and the
+// developer log; its stolen reports and recent alerts aren't kept, and "Clear test data" removes them. It can also
+// stand in a TeamSpeak name (your callsign and surname, and on duty), forgotten when the window closes.
+// It isn't a test of reading FiveM's chat itself (chatwatch.js).
+function openChatTester() {
+  if (!cfg.devMode) return false;
+  if (testerWin && !testerWin.isDestroyed()) {
+    testerWin.focus();
+    return true;
+  }
+  testerWin = new BrowserWindow({
+    width: 640,
+    height: 760,
+    minWidth: 480,
+    minHeight: 480,
+    title: 'TS3 Overlay chat tester',
+    autoHideMenuBar: true,
+    backgroundColor: '#15171c',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), devTools: !app.isPackaged },
+  });
+  testerWin.on('closed', () => {
+    testerWin = null;
+    pretendTsName = null;
+  });
+  testerWin.loadFile('chat-tester.html');
+  return true;
+}
+function closeChatTester() {
+  if (testerWin && !testerWin.isDestroyed()) testerWin.close();
+  pretendTsName = null;
+}
+const fromTester = (e) => !!cfg.devMode && !!testerWin && !testerWin.isDestroyed() && e.sender === testerWin.webContents;
+
+ipcMain.handle('open-chat-tester', () => (openChatTester() ? '' : 'Save with Developer mode on first.'));
+// What the tester needs for its examples and warnings
+ipcMain.handle('chat-tester-info', () => ({
+  chatOn: !!cfg.callsignAlerts,
+  keywords: alertKeywords(),
+  names: myChatNames(),
+  tsName: lastState?.myName || '',
+  pretendName: pretendTsName,
+  onDuty: isOnDuty(),
+  priorityAlerts: !!cfg.priorityAlerts,
+  priorityHQ: !!cfg.priorityHQ,
+  priorityPanic: !!cfg.priorityPanic,
+  channels: listSetting(cfg.priorityChannels),
+  phrases: listSetting(cfg.priorityPhrases),
+  stolenPlates: stolenReports.filter((r) => r.plate && !r.until).map((r) => r.plate),
+  ignoreOwn: !!cfg.ignoreOwnMessages,
+}));
+ipcMain.handle('chat-tester-line', (e, line) => {
+  if (!fromTester(e)) return null;
+  const text = String(line ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 500);
+  if (!text) return null;
+  simulating = true;
+  chatTrace = [];
+  try {
+    onChatLine(text);
+  } catch (err) {
+    chatTrace.push(`error: ${err?.message || err}`);
+  } finally {
+    simulating = false;
+  }
+  const notes = chatTrace;
+  chatTrace = null;
+  return { line: text, notes };
+});
+ipcMain.handle('chat-tester-name', (e, name) => {
+  if (!fromTester(e)) return false;
+  pretendTsName = name == null ? null : String(name).trim().slice(0, 100);
+  devLog('simulated chat', pretendTsName == null ? 'TeamSpeak name: back to the real one' : `TeamSpeak name stood in as "${pretendTsName}"`);
+  sendExtras(); // (the shift timer follows "on duty")
+  return true;
+});
+ipcMain.handle('chat-tester-clear', (e) => {
+  if (!fromTester(e)) return false;
+  stolenReports = stolenReports.filter((r) => !r.sim);
+  recentAlerts = recentAlerts.filter((a) => !a.sim);
+  radioLog = radioLog.filter((r) => !r.sim);
+  if (lastPanicInfo?.sim) clearLastPanic();
+  sendStolen();
+  if (alertsPanelOpen) sendAlertsPanel();
+  sendExtras();
+  updateVisibility();
+  devLog('simulated chat', 'test data cleared');
+  return true;
+});
 
 // Recent alerts for the "missed alerts" panel, newest first: { at, keyword, line }.
 // Saved to recent-alerts.json so they survive a restart; entries older than a day are dropped.
@@ -1423,9 +1544,9 @@ function loadRecentAlerts() {
 }
 
 function rememberAlert(keyword, line) {
-  recentAlerts.unshift({ at: Date.now(), keyword, line });
+  recentAlerts.unshift({ at: Date.now(), keyword, line, sim: simulating || undefined });
   recentAlerts = recentAlerts.slice(0, 30);
-  fs.writeFile(recentAlertsPath(), JSON.stringify(recentAlerts), () => {});
+  fs.writeFile(recentAlertsPath(), JSON.stringify(recentAlerts.filter((a) => !a.sim)), () => {}); // (not the chat tester's)
   if (alertsPanelOpen) sendAlertsPanel();
 }
 
@@ -1561,7 +1682,7 @@ function buildTrayMenu() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       ...(waitingForFiveM() ? [{ label: 'Waiting for FiveM…', enabled: false }] : []),
-      ...(cfg.devMode ? [{ label: 'Developer mode is on', enabled: false }] : []),
+      ...(cfg.devMode ? [{ label: 'Developer mode is on', enabled: false }, { label: 'Chat tester…', click: openChatTester }] : []),
       { label: userHidden ? `Show overlay (${cfg.hotkeyToggle})` : `Hide overlay (${cfg.hotkeyToggle})`, click: toggleOverlay },
       { label: `Move / unlock overlays (${cfg.hotkeyEdit})`, type: 'checkbox', checked: editMode, click: () => setEditMode(!editMode) },
       { label: 'Reset positions', click: resetPositions },
@@ -1679,6 +1800,8 @@ ipcMain.handle('save-config', (_e, next) => {
     : 'saved (no changes)');
   configLoaded = true; // an explicit Save from Settings always wins
   saveConfig();
+  if (!cfg.devMode) closeChatTester(); // (it only works in developer mode)
+  else if (testerWin && !testerWin.isDestroyed()) testerWin.webContents.send('tester-refresh');
   applyUpdateChannel(); // "Get beta updates" may have changed (Settings then checks for a beta itself)
   for (const w of overlayWindows()) {
     w.setOpacity(cfg.opacity);
