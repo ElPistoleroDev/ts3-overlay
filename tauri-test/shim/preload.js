@@ -135,6 +135,8 @@
     checkUpdates: () => invoke('check-updates'),
     openLink: (which) => send('open-link', which),
     openSettingsFolder: () => send('open-settings-folder'),
+    pickLogFolder: (current) => invoke('pick-log-folder', current),
+    openLogFolder: (dir) => invoke('open-log-folder', dir),
     copyDiagnostics: () => invoke('copy-diagnostics'),
     revertStable: () => invoke('revert-stable'),
     onFiveMFullscreen: on('fivem-fullscreen'),

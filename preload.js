@@ -78,6 +78,8 @@ contextBridge.exposeInMainWorld('ts', {
   checkUpdates: () => ipcRenderer.invoke('check-updates'),
   openLink: (which) => ipcRenderer.send('open-link', which),
   openSettingsFolder: () => ipcRenderer.send('open-settings-folder'),
+  pickLogFolder: (current) => ipcRenderer.invoke('pick-log-folder', current),
+  openLogFolder: (dir) => ipcRenderer.invoke('open-log-folder', dir),
   copyDiagnostics: () => ipcRenderer.invoke('copy-diagnostics'),
   revertStable: () => ipcRenderer.invoke('revert-stable'),
   onFiveMFullscreen: on('fivem-fullscreen'),

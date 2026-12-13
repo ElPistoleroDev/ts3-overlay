@@ -544,7 +544,25 @@
     close() {}
     static isSupported() { return true; }
   }
-  const electron = { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, nativeImage, screen, shell, clipboard, Notification };
+  // Only what main.js uses: choosing a folder (Settings → Developer → Choose folder…). The choice comes back as an event.
+  const dialogWaits = new Map();
+  onEv('dialog', (e) => {
+    const done = dialogWaits.get(e.id);
+    dialogWaits.delete(e.id);
+    done?.(e.path || null);
+  });
+  const dialog = {
+    showOpenDialog(win, opts) {
+      if (!(win instanceof BrowserWindow)) [win, opts] = [null, win];
+      if (!opts?.properties?.includes('openDirectory')) return Promise.reject(new Error('showOpenDialog: only folders are supported here'));
+      const id = nextId();
+      return new Promise((resolve) => {
+        dialogWaits.set(id, (p) => resolve({ canceled: !p, filePaths: p ? [p] : [] }));
+        call('dialog.folder', { id, title: opts.title || '', dir: opts.defaultPath || '', win: win && !win.destroyed ? win.label : '' });
+      });
+    },
+  };
+  const electron = { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, nativeImage, screen, shell, clipboard, Notification, dialog };
 
   // ---------- electron-updater (only used to check: same rules as its generic provider) ----------
   function cmpSemver(a, b) {

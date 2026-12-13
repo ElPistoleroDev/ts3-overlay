@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, nativeImage, screen, shell, clipboard, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, nativeImage, screen, shell, clipboard, Notification, dialog } = require('electron');
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
@@ -84,6 +84,8 @@ const DEFAULTS = {
   startWithWindows: true,
   onlyWithFiveM: true,
   devMode: false, // Settings → Developer: show the overlay without FiveM running, to test things without the game
+  devLog: false, // Settings → Developer: save a developer log (only while developer mode is on)
+  devLogDir: '', // where the developer log goes; blank = a "logs" folder in the app's own folder
   hotkeyToggle: 'Alt+Shift+T',
   hotkeyEdit: 'Alt+Shift+E',
   hotkeyAlerts: 'Alt+Shift+A',
@@ -132,6 +134,7 @@ function reportCrash(kind, err) {
   const message = String(err?.message || err || 'unknown error').slice(0, 500);
   const stack = String(err?.stack || '').slice(0, 4000);
   try { fs.appendFileSync(path.join(app.getPath('userData'), 'crash.log'), `${new Date().toLocaleString()} | ${kind} | ${message}\n${stack ? `${stack}\n` : ''}\n`); } catch {}
+  try { devLog('crash', `${kind}: ${stack || message}`); } catch {} // (could be before the developer log is set up)
 }
 process.on('uncaughtException', (e) => reportCrash('error', e));
 process.on('unhandledRejection', (e) => reportCrash('promise', e));
@@ -212,6 +215,64 @@ function startupLog(msg) {
   } catch (e) {
     try { fs.appendFileSync(path.join(app.getPath('temp'), 'ts3-overlay-startup.log'), line.trimEnd() + ` | (settings folder not writable: ${e.code})\n`); } catch {}
   }
+  devLog('startup', msg);
+}
+
+// ---- Developer log (Settings → Developer) ----
+// While developer mode and "Save a developer log" are both on, a detailed record of what the overlay does goes to
+// one file a day: TeamSpeak, the chat lines it checks, FiveM, which boxes are shown and why, hotkeys pressed,
+// settings saved, warnings, and everything the logs above get. Those carry on as usual. Nothing is sent anywhere.
+// The default folder is "logs" in the app's own folder: the project folder when run from source, else the exe's.
+const appFolder = () => (process.defaultApp ? app.getAppPath() : path.dirname(process.env.PORTABLE_EXECUTABLE_FILE || process.execPath));
+const defaultDevLogDir = () => path.join(appFolder(), 'logs');
+const isFullPath = (p) => /^([a-zA-Z]:[\\/]|\\\\[^\\/])/.test(String(p || '')); // C:\… or \\server\…
+const devLogDir = () => (isFullPath(cfg?.devLogDir) ? cfg.devLogDir : defaultDevLogDir());
+const devLogOn = () => !!(cfg?.devMode && cfg?.devLog);
+const DEV_LOG_MAX = 20 * 1024 * 1024; // a day's file stops growing here
+let devLogFile = null; // the file being written to
+let devLogSize = 0;
+let devLogError = ''; // why the last line couldn't be written (shown in Settings)
+function devLog(area, msg) {
+  if (!devLogOn()) return;
+  const now = new Date();
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  const file = path.join(devLogDir(), `ts3-overlay-${day}.log`);
+  const line = `${now.toLocaleTimeString()}.${String(now.getMilliseconds()).padStart(3, '0')} | ${area} | ${String(msg).replace(/\s+/g, ' ').trim().slice(0, 1000)}\n`;
+  try {
+    if (file !== devLogFile) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      try { devLogSize = fs.statSync(file).size; } catch { devLogSize = 0; }
+      devLogFile = file;
+    }
+    if (devLogSize > DEV_LOG_MAX) return;
+    fs.appendFileSync(file, line);
+    devLogSize += line.length;
+    devLogError = '';
+  } catch (e) {
+    devLogFile = null; // try the folder afresh next time
+    devLogError = e.code || e.message || String(e);
+  }
+}
+// For things logged when they change rather than every time they're looked at (what's shown, TeamSpeak's state)
+const devSeen = new Map();
+function devLogChange(key, area, text) {
+  if (!devLogOn() || devSeen.get(key) === text) return;
+  devSeen.set(key, text);
+  devLog(area, text);
+}
+function devLogStarted(how) {
+  devSeen.clear(); // so the new file starts with where things stand
+  const build = /^\d/.test(process.versions.electron || '') ? `Electron ${process.versions.electron}` : 'Tauri build';
+  devLog('app', `developer log ${how}: TS3 Overlay v${app.getVersion()} (${build}) | ${process.env.PORTABLE_EXECUTABLE_FILE || process.execPath}` +
+    ` | settings folder ${app.getPath('userData')} | Windows ${os.release()}`);
+}
+// Warnings and errors (a hotkey that's taken, say) otherwise only show in a terminal
+for (const level of ['warn', 'error']) {
+  const write = console[level].bind(console);
+  console[level] = (...args) => {
+    write(...args);
+    devLog(level, args.map((a) => (a instanceof Error ? a.stack || a.message : String(a))).join(' '));
+  };
 }
 
 // false while the saved settings exist but couldn't be read, so defaults never overwrite them.
@@ -666,15 +727,20 @@ function waitingForFiveM() {
 // Edit mode always shows both windows so you can position them without the game open.
 function updateVisibility() {
   const allowed = !userHidden && !waitingForFiveM();
-  setShown(overlay, editMode || allowed || alertsPanelOpen || Date.now() < overlayPeekUntil);
-  setShown(whisperWin, editMode || (allowed && cfg.whisperPopup && someoneWhispering()));
-  setShown(historyWin, editMode || (allowed && cfg.whisperHistory && historyShowing()));
-  setShown(notepadWin, cfg.notepad && (editMode || allowed));
-  // A test report from Settings shows it even with the game closed
-  setShown(stolenWin, editMode || stolenReports.some((r) => r.until) || (allowed && cfg.stolenBox && stolenReports.length > 0));
-  // Priority alerts show even if you've hidden the overlay: they're the ones you mustn't miss
-  setShown(priorityWin, editMode || priorityItems.length > 0);
-  setShown(plateWin, plateOpen && !editMode);
+  const boxes = [
+    ['overlay', overlay, editMode || allowed || alertsPanelOpen || Date.now() < overlayPeekUntil],
+    ['whisper', whisperWin, editMode || (allowed && cfg.whisperPopup && someoneWhispering())],
+    ['history', historyWin, editMode || (allowed && cfg.whisperHistory && historyShowing())],
+    ['notepad', notepadWin, cfg.notepad && (editMode || allowed)],
+    // A test report from Settings shows it even with the game closed
+    ['stolen', stolenWin, editMode || stolenReports.some((r) => r.until) || (allowed && cfg.stolenBox && stolenReports.length > 0)],
+    // Priority alerts show even if you've hidden the overlay: they're the ones you mustn't miss
+    ['priority', priorityWin, editMode || priorityItems.length > 0],
+    ['plate search', plateWin, plateOpen && !editMode],
+  ];
+  for (const [, win, show] of boxes) setShown(win, show);
+  devLogChange('shown', 'overlay', `shown: ${boxes.filter((b) => b[2]).map((b) => b[0]).join(', ') || 'nothing'}` +
+    ` | hidden by you: ${userHidden} | waiting for FiveM: ${waitingForFiveM()} | FiveM running: ${gameRunning} | move mode: ${editMode}`);
   if (tray) tray.setToolTip(waitingForFiveM() ? 'TS3 Overlay (waiting for FiveM)' : cfg.devMode ? 'TS3 Overlay (developer mode)' : 'TS3 Overlay');
   buildTrayMenu();
 }
@@ -951,6 +1017,7 @@ function isMyMessage(line) {
 function logAlert(result, keyword, line) {
   const entry = `${new Date().toLocaleString()} | ${result} | keyword "${keyword}" | my name "${myChatName()}" | ${line}\n`;
   fs.appendFile(path.join(app.getPath('userData'), 'alerts.log'), entry, () => {});
+  devLog('alert', `→ ${result} | keyword "${keyword}" | my name "${myChatName()}"`);
 }
 
 // True if the line is addressed to you: "Emma Myers says (to Gaspar Mireles): …"
@@ -1314,18 +1381,20 @@ ipcMain.on('test-stolen', () => {
 });
 
 function onChatLine(line) {
+  devLog('chat', line);
   recordRadio(line);
   const panic = panicAlarm(line);
   if (panic && !isMyMessage(line)) recordPanic(panic.text);
-  if (checkStolen(line)) return;
+  if (checkStolen(line)) return devLog('chat', '→ stolen vehicle report');
   checkStolenSpotted(line);
-  if (checkPriority(line)) return;
+  if (checkPriority(line)) return devLog('chat', '→ priority alert');
   // Keywords only count in what was said; "(to Gaspar Mireles)" is handled by its own setting below
   const text = line.replace(/\(to [^)]*\)/gi, ' ');
   const hit = alertKeywords().find((k) => keywordRegex(k).test(text)) ||
     (cfg.alertSpokenTo && isSpokenToMe(line) ? '(to me)' : null);
   if (!hit) return;
-  if (cfg.ignoreOwnMessages && isMyMessage(line)) return; // your own lines: expected, and not logged (it was every line you said)
+  // your own lines: expected, and not in alerts.log (it was every line you said)
+  if (cfg.ignoreOwnMessages && isMyMessage(line)) return devLog('chat', `→ keyword "${hit}" ignored: your own message`);
   rememberAlert(hit, line); // cooldown-silenced mentions still count as ones you might have missed
   const now = Date.now();
   if (now - lastAlert < cfg.alertCooldown * 1000) return logAlert('skipped (cooldown)', hit, line);
@@ -1399,8 +1468,17 @@ function togglePanel(kind) {
 // ([b], [URL]…); it's stripped so the pop-up shows plain text.
 const stripBBCode = (s) => s.replace(/\[\/?[a-z*]+(=[^\]]*)?\]/gi, '').trim();
 
+// Developer log: TeamSpeak's state whenever something in it changes (not every refresh)
+function devLogTsState(s) {
+  const where = s.inServer ? `on "${s.server}" | channel "${s.channel}" | ${s.clients.length} in channel | you: "${s.myName}"` : 'not on a server';
+  devLogChange('ts', 'teamspeak', `${s.status}${s.message ? ` (${s.message})` : ''} | ${where}`);
+  const whispering = s.whispers.map((w) => w.name).join(', ');
+  devLogChange('whispers', 'teamspeak', whispering ? `whispering to you: ${whispering}` : 'no one whispering to you');
+}
+
 function onTsMessage(m) {
   const on = { poke: cfg.showPokes, private: cfg.showPrivateMessages, channel: cfg.showChannelMessages, server: cfg.showServerMessages }[m.kind];
+  devLog('teamspeak', `${m.kind} from ${m.from}: ${stripBBCode(m.text) || '(no message)'}${on ? '' : ' (not shown: off in Settings)'}`);
   if (!on) return;
   const text = stripBBCode(m.text);
   const title = {
@@ -1445,7 +1523,8 @@ function registerHotkeys() {
   const tryReg = (accel, fn) => {
     if (!accel) return;
     try {
-      if (!globalShortcut.register(accel, fn)) console.warn(`Hotkey ${accel} is in use by another app`);
+      const pressed = () => { devLog('hotkey', `${accel} pressed`); fn(); };
+      if (!globalShortcut.register(accel, pressed)) console.warn(`Hotkey ${accel} is in use by another app`);
     } catch {
       console.warn(`Invalid hotkey: ${accel}`);
     }
@@ -1527,6 +1606,8 @@ ipcMain.handle('get-config', () => ({
   appVersion: app.getVersion(),
   onBeta: onBeta(),
   changelog: readChangelog(),
+  devLogDirDefault: defaultDevLogDir(),
+  devLogError, // the developer log's folder couldn't be written to
 }));
 ipcMain.on('test-alert', (_e, opts) => {
   if (!overlay.isDestroyed()) overlay.webContents.send('alert', opts);
@@ -1587,7 +1668,15 @@ ipcMain.handle('setup-done', () => {
 ipcMain.handle('detect-key', () => readApiKeyFromTs3());
 ipcMain.handle('save-config', (_e, next) => {
   const connChanged = ['apiKey', 'host', 'port'].some((k) => String(next[k]) !== String(cfg[k]));
+  const changed = Object.keys(next).filter((k) => JSON.stringify(next[k]) !== JSON.stringify(cfg[k]));
+  const wasLogging = devLogOn();
+  const oldLogDir = devLogDir();
+  if (wasLogging && !({ ...cfg, ...next }.devMode && { ...cfg, ...next }.devLog)) devLog('app', 'developer log turned off');
   cfg = { ...cfg, ...next };
+  if (devLogOn() && (!wasLogging || devLogDir() !== oldLogDir)) devLogStarted(wasLogging ? 'moved here' : 'turned on');
+  devLog('settings', changed.length
+    ? `saved: ${changed.map((k) => `${k} = ${k === 'apiKey' ? '(hidden)' : String(JSON.stringify(cfg[k])).slice(0, 80)}`).join(', ')}`
+    : 'saved (no changes)');
   configLoaded = true; // an explicit Save from Settings always wins
   saveConfig();
   applyUpdateChannel(); // "Get beta updates" may have changed (Settings then checks for a beta itself)
@@ -1622,7 +1711,7 @@ function diagnostics() {
     `TS3 Overlay diagnostics, ${new Date().toLocaleString()}`,
     `Version: ${app.getVersion()}${onBeta() ? ' (beta)' : ''} | beta updates ${cfg.betaUpdates ? 'on' : 'off'} | Windows ${os.release()}`,
     `TeamSpeak: ${s.status || '?'}${s.message ? ` (${s.message})` : ''} | ${s.clients?.length ?? 0} in channel`,
-    `FiveM running: ${gameRunning} | screen type: ${{ true: 'EXCLUSIVE FULLSCREEN (overlay hidden)', false: 'windowed/borderless', null: 'unknown' }[fiveMFullscreen()]} | chat watcher: ${chat?.status || '?'} | overlay hidden by you: ${userHidden} | move mode: ${editMode} | developer mode: ${!!cfg.devMode}`,
+    `FiveM running: ${gameRunning} | screen type: ${{ true: 'EXCLUSIVE FULLSCREEN (overlay hidden)', false: 'windowed/borderless', null: 'unknown' }[fiveMFullscreen()]} | chat watcher: ${chat?.status || '?'} | overlay hidden by you: ${userHidden} | move mode: ${editMode} | developer mode: ${!!cfg.devMode} | developer log: ${devLogOn() ? devLogDir() : 'off'}`,
     `Updates: ${updateState}`,
     '',
     'Settings:',
@@ -1634,6 +1723,26 @@ ipcMain.handle('copy-diagnostics', () => {
   return 'Copied. Paste it into your GitHub issue.';
 });
 ipcMain.on('open-settings-folder', () => shell.openPath(app.getPath('userData')));
+
+// Settings → Developer: choose the developer log's folder, and open it (blank or not a full path = the default)
+ipcMain.handle('pick-log-folder', async (_e, current) => {
+  const start = isFullPath(current) ? current : defaultDevLogDir();
+  const opts = { title: 'Where to save the developer log', defaultPath: fs.existsSync(start) ? start : path.dirname(start), properties: ['openDirectory', 'createDirectory'] };
+  const win = settingsWin && !settingsWin.isDestroyed() ? settingsWin : null;
+  const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts));
+  return r.canceled ? null : r.filePaths[0] || null;
+});
+ipcMain.handle('open-log-folder', (_e, dir) => {
+  const target = isFullPath(dir) ? dir : defaultDevLogDir();
+  try {
+    fs.mkdirSync(target, { recursive: true });
+    if (!fs.statSync(target).isDirectory()) return `${target} isn't a folder.`;
+  } catch (e) {
+    return `Couldn't open ${target} (${e.code || e.message}).`;
+  }
+  shell.openPath(target); // (only ever a folder, never a file that could run)
+  return '';
+});
 // Settings -> About links (fixed addresses only; a page can't make it open anything else)
 ipcMain.on('open-link', (_e, which) => {
   const repo = `https://github.com/${GITHUB.owner}/${GITHUB.repo}`;
@@ -1789,6 +1898,7 @@ ipcMain.on('update-start', () => {
 const updaterLogPath = () => path.join(app.getPath('userData'), 'updater.log');
 function updaterLog(level, msg) {
   try { fs.appendFileSync(updaterLogPath(), `${new Date().toLocaleString()} | ${level} | ${String(msg).replace(/\s+/g, ' ').slice(0, 500)}\n`); } catch {}
+  devLog('update', `${level}: ${msg}`);
 }
 
 // The TeamSpeak connection's ups and downs (ts3.js), to trace a stuck or lost connection. Starts afresh past 256 KB.
@@ -1798,6 +1908,7 @@ function tsLog(msg) {
     if (fs.statSync(tsLogPath()).size > 256 * 1024) fs.writeFileSync(tsLogPath(), '');
   } catch {}
   try { fs.appendFileSync(tsLogPath(), `${new Date().toLocaleString()} | ${String(msg).replace(/\s+/g, ' ').slice(0, 300)}\n`); } catch {}
+  devLog('teamspeak', msg);
 }
 
 // Downloads the new installer ourselves (download.js) and installs it. electron-updater's own download stalled or
@@ -1895,6 +2006,7 @@ if (!app.requestSingleInstanceLock()) {
       const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
       runKey = (app.getLoginItemSettings({ path: exe }).launchItems || []).some((i) => i.name === 'TS3 Overlay');
     } catch {}
+    if (devLogOn()) devLogStarted('started with the app');
     startupLog(`started ${process.argv.includes('--autostart') ? 'by Startup shortcut' : 'without --autostart'}` +
       ` (args: ${process.argv.slice(1).join(' ') || 'none'}, uptime ${Math.round(require('os').uptime() / 60)} min)` +
       ` | ${process.env.PORTABLE_EXECUTABLE_FILE || process.execPath} | ${loaded.msg}` +
@@ -1930,6 +2042,7 @@ if (!app.requestSingleInstanceLock()) {
       if (alertsPanelOpen && panelKind === 'tac') sendAlertsPanel();
       updateWhispers();
       updateVisibility();
+      devLogTsState(s);
     });
     ts.on('toast', (t) => {
       if (!overlay.isDestroyed()) overlay.webContents.send('toast', t);
@@ -1944,6 +2057,7 @@ if (!app.requestSingleInstanceLock()) {
     loadRecentAlerts();
     chat = new ChatWatcher();
     chat.on('line', onChatLine);
+    chat.on('status', (st) => devLog('chat', `in-game chat: ${st}`));
     applyChatWatcher();
 
     if (!cfg.apiKey && !readApiKeyFromTs3()) openSettings();
