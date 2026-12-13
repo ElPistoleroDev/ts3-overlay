@@ -83,6 +83,7 @@ const DEFAULTS = {
   friendAlerts: true, // pop-up when one of your TeamSpeak friends connects to the server you're on
   startWithWindows: true,
   onlyWithFiveM: true,
+  onlyWithTeamSpeak: false, // Settings → Startup: hidden while TeamSpeak isn't open (for using the overlay without FiveM)
   devMode: false, // Settings → Developer: show the overlay without FiveM running, to test things without the game
   devLog: false, // Settings → Developer: save a developer log (only while developer mode is on)
   devLogDir: '', // where the developer log goes; blank = a "logs" folder in the app's own folder
@@ -204,6 +205,7 @@ let lastState = null;
 let editMode = false;
 let userHidden = false;
 let gameRunning = false;
+let tsRunning = false; // TeamSpeak's own program is open (see checkFiveM)
 
 // One line per launch, so a start that didn't pick up settings (or didn't happen) can be traced.
 // Falls back to %TEMP% if the settings folder can't be written to (seen right after login).
@@ -723,10 +725,17 @@ function waitingForFiveM() {
   return cfg.onlyWithFiveM && !gameRunning && !cfg.devMode;
 }
 
-// Shown unless the user hid it, or it's waiting for FiveM.
+// Waiting for TeamSpeak: "only while TeamSpeak is open" is on and it isn't. Its program running counts, and so does
+// ClientQuery answering (a TeamSpeak on another PC, see Connection), even with a wrong API key, so the overlay can say
+// what's wrong. Not until either has been seen, so it doesn't flash up at launch.
+function waitingForTeamSpeak() {
+  return cfg.onlyWithTeamSpeak && !tsRunning && !['connected', 'error'].includes(lastState?.status);
+}
+
+// Shown unless the user hid it, or it's waiting for FiveM or TeamSpeak.
 // Edit mode always shows both windows so you can position them without the game open.
 function updateVisibility() {
-  const allowed = !userHidden && !waitingForFiveM();
+  const allowed = !userHidden && !waitingForFiveM() && !waitingForTeamSpeak();
   const boxes = [
     ['overlay', overlay, editMode || allowed || alertsPanelOpen || Date.now() < overlayPeekUntil],
     ['whisper', whisperWin, editMode || (allowed && cfg.whisperPopup && someoneWhispering())],
@@ -740,8 +749,12 @@ function updateVisibility() {
   ];
   for (const [, win, show] of boxes) setShown(win, show);
   devLogChange('shown', 'overlay', `shown: ${boxes.filter((b) => b[2]).map((b) => b[0]).join(', ') || 'nothing'}` +
-    ` | hidden by you: ${userHidden} | waiting for FiveM: ${waitingForFiveM()} | FiveM running: ${gameRunning} | move mode: ${editMode}`);
-  if (tray) tray.setToolTip(waitingForFiveM() ? 'TS3 Overlay (waiting for FiveM)' : cfg.devMode ? 'TS3 Overlay (developer mode)' : 'TS3 Overlay');
+    ` | hidden by you: ${userHidden} | waiting for FiveM: ${waitingForFiveM()} | FiveM running: ${gameRunning}` +
+    ` | waiting for TeamSpeak: ${waitingForTeamSpeak()} | TeamSpeak open: ${tsRunning} | move mode: ${editMode}`);
+  if (tray) {
+    tray.setToolTip(waitingForFiveM() ? 'TS3 Overlay (waiting for FiveM)' : waitingForTeamSpeak() ? 'TS3 Overlay (waiting for TeamSpeak)'
+      : cfg.devMode ? 'TS3 Overlay (developer mode)' : 'TS3 Overlay');
+  }
   buildTrayMenu();
 }
 
@@ -887,9 +900,17 @@ function checkFullscreen() {
 // outlive the game (FiveM_SteamChild.exe stays while Steam runs when FiveM is started from Steam, and sits under
 // Steam in Task Manager), which kept the overlay on after closing FiveM.
 const FIVEM_GAME = /^"(FiveM_[^"]*GTAProcess\.exe)"/im;
+// TeamSpeak 3's program, looked for in the same list (for "Only show the overlay while TeamSpeak is open")
+const TS3_CLIENT = /^"ts3client_win(?:64|32)\.exe"/im;
 function checkFiveM() {
   execFile('tasklist', ['/fo', 'csv', '/nh'], { windowsHide: true }, (err, out) => {
     if (err) return;
+    const tsOpen = TS3_CLIENT.test(String(out));
+    if (tsOpen !== tsRunning) {
+      tsRunning = tsOpen;
+      devLog('teamspeak', `TeamSpeak ${tsOpen ? 'opened' : 'closed'}`);
+      updateVisibility();
+    }
     const found = String(out).match(FIVEM_GAME);
     const running = !!found;
     if (running !== gameRunning) {
@@ -1685,7 +1706,8 @@ function buildTrayMenu() {
   if (!tray) return;
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      ...(waitingForFiveM() ? [{ label: 'Waiting for FiveM…', enabled: false }] : []),
+      ...(waitingForFiveM() ? [{ label: 'Waiting for FiveM…', enabled: false }]
+        : waitingForTeamSpeak() ? [{ label: 'Waiting for TeamSpeak…', enabled: false }] : []),
       ...(cfg.devMode ? [{ label: 'Developer mode is on', enabled: false }, { label: 'Chat tester…', click: openChatTester }] : []),
       { label: userHidden ? `Show overlay (${cfg.hotkeyToggle})` : `Hide overlay (${cfg.hotkeyToggle})`, click: toggleOverlay },
       { label: `Move / unlock overlays (${cfg.hotkeyEdit})`, type: 'checkbox', checked: editMode, click: () => setEditMode(!editMode) },
@@ -1837,7 +1859,7 @@ function diagnostics() {
   return [
     `TS3 Overlay diagnostics, ${new Date().toLocaleString()}`,
     `Version: ${app.getVersion()}${onBeta() ? ' (beta)' : ''} | beta updates ${cfg.betaUpdates ? 'on' : 'off'} | Windows ${os.release()}`,
-    `TeamSpeak: ${s.status || '?'}${s.message ? ` (${s.message})` : ''} | ${s.clients?.length ?? 0} in channel`,
+    `TeamSpeak: ${s.status || '?'}${s.message ? ` (${s.message})` : ''} | ${s.clients?.length ?? 0} in channel | program open: ${tsRunning}`,
     `FiveM running: ${gameRunning} | screen type: ${{ true: 'EXCLUSIVE FULLSCREEN (overlay hidden)', false: 'windowed/borderless', null: 'unknown' }[fiveMFullscreen()]} | chat watcher: ${chat?.status || '?'} | overlay hidden by you: ${userHidden} | move mode: ${editMode} | developer mode: ${!!cfg.devMode} | developer log: ${devLogOn() ? devLogDir() : 'off'}`,
     `Updates: ${updateState}`,
     '',
