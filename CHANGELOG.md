@@ -3,6 +3,12 @@
 Every version of TS3 Overlay, newest first. Beta versions (`-beta`) are released on GitHub as pre-releases.
 This file is generated from `changelog.json` by `scripts/changelog-md.js`; edit that file instead.
 
+## 1.3.1-beta.2 - 2026-12-13
+
+### Added
+
+- **Only show the overlay while TeamSpeak is open**: a new startup option that keeps the overlay hidden until you open TeamSpeak, and hides it again once you close it. To use the overlay without FiveM, turn this on and "Only show the overlay while FiveM is running" off. The tray shows "Waiting for TeamSpeak…" meanwhile. Thanks to JugnatRets. (Settings → Startup → Only show the overlay while TeamSpeak is open)
+
 ## 1.3.1-beta.1 - 2026-12-13
 
 ### Added
