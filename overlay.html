@@ -175,22 +175,33 @@
   // The shift timer and "ago" tick over
   setInterval(() => { if (extras.dutySince || extras.panic) render(); }, 30000);
 
+  // A TeamSpeak friend's name, with the custom name you gave them in TeamSpeak (cfg.friendNameStyle):
+  //   'both' (the default): their full nickname, then the custom name: "[2L51] Alejandra Vargas (Ally)"
+  //   'custom': the custom name in place of the nickname, keeping the nickname's [tags] (the callsign, [OFF]...)
+  //     where they are: "[2L51] Ally"
+  // [Tags] in the custom name itself are left out: it's often an old nickname, with an old callsign. A custom name
+  // that's just their nickname isn't repeated.
+  const TAG = /\[[^\]]*\]/g;
+  const untagged = (s) => String(s || '').replace(TAG, ' ').replace(/\s+/g, ' ').trim();
+  function friendName(nick, customName) {
+    const custom = untagged(customName);
+    if (!custom || custom.toLowerCase() === untagged(nick).toLowerCase()) return esc(nick);
+    if (cfg.friendNameStyle !== 'custom') return `${esc(nick)} <span class="fname">(${esc(custom)})</span>`;
+    const lead = String(nick).match(/^\s*(?:\[[^\]]*\]\s*)*/)[0];
+    const after = String(nick).slice(lead.length).match(TAG) || [];
+    return esc([lead.trim(), custom, ...after].filter(Boolean).join(' '));
+  }
+
   function row(cl, extraClass = '') {
     const cls = ['row', extraClass];
     if (cl.whisper) cls.push(cl.whisperEnded ? `whisper ended${cl.whisperFading ? ' fading' : ''}` : 'whisper');
     else if (cl.talking) cls.push('talking');
     if (cl.away) cls.push('away');
     if (cl.isMe) cls.push('me');
-    // A TeamSpeak friend: green, with the custom name you gave them, shown the way TeamSpeak shows them
-    // (show: 0 custom name and nickname, 1 custom name only, 2 nickname only). A custom name that's just their nickname isn't repeated.
+    // TeamSpeak friends are green, with the custom name you gave them (see friendName)
     const friend = !cl.isMe && cl.uid ? extras.friends?.[cl.uid] : null;
-    let name = esc(cl.name);
-    if (friend) {
-      cls.push('friend');
-      const custom = friend.name && friend.name.toLowerCase() !== String(cl.name).trim().toLowerCase() ? friend.name : '';
-      if (custom && friend.show === 1) name = esc(custom);
-      else if (custom && friend.show !== 2) name += ` <span class="fname">(${esc(custom)})</span>`;
-    }
+    if (friend) cls.push('friend');
+    const name = friend ? friendName(cl.name, friend.name) : esc(cl.name);
     const icons = [];
     if (cl.inputMuted || cl.inputDisabled) icons.push(ICONS.micOff);
     if (cl.outputMuted || cl.outputDisabled) icons.push(ICONS.spkOff);

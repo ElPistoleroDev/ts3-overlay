@@ -200,7 +200,12 @@
         <label class="check"><input id="showServerName" type="checkbox"> Show the server name</label>
         <label class="check"><input id="hideSelf" type="checkbox"> Hide myself</label>
         <label class="check"><input id="friendNames" type="checkbox"> My TeamSpeak friends in green, with the name I gave them</label>
-        <p class="help">From your TeamSpeak contacts. Each friend is shown the way you set them to show in TeamSpeak: custom name and nickname, custom name only, or nickname only.</p>
+        <label class="field dep" data-dep="friendNames"><span>Friends' names</span>
+          <select id="friendNameStyle">
+            <option value="both">Full name and custom name</option>
+            <option value="custom">Custom name only</option>
+          </select></label>
+        <p class="help dep" data-dep="friendNames">From your TeamSpeak contacts. Full name: [2L51] Alejandra Vargas (Ally). Custom name only: [2L51] Ally. The callsign, and anything else in [brackets], always stays.</p>
         <label class="check"><input id="talkingFirst" type="checkbox"> Move people who are talking to the top</label>
         <label class="check"><input id="onlyTalking" type="checkbox"> Only show people who are talking</label>
         <label class="check"><input id="showToasts" type="checkbox"> Pop-ups when someone joins or leaves my channel</label>
@@ -529,7 +534,7 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const text = ['apiKey', 'host', 'hotkeyToggle', 'hotkeyEdit', 'hotkeyAlerts', 'hotkeyHistory', 'hotkeyNotepad', 'hotkeyStolen', 'gameCursorKey', 'callsign', 'callsignExtra', 'characterName', 'alertSound', 'messageSound',
-    'priorityPhrases', 'priorityChannels', 'prioritySound', 'hotkeyDismiss', 'tacAlertSound', 'hotkeyTac', 'hotkeyRadio', 'hotkeyPlate', 'devLogDir'];
+    'priorityPhrases', 'priorityChannels', 'prioritySound', 'hotkeyDismiss', 'tacAlertSound', 'hotkeyTac', 'hotkeyRadio', 'hotkeyPlate', 'devLogDir', 'friendNameStyle'];
   const nums = ['port', 'width', 'opacity', 'scale', 'maxRows', 'alertVolume', 'alertCooldown', 'whisperLinger', 'whisperScale',
     'historyCount', 'historyScale', 'historySeconds', 'alertsPanelCount', 'alertsPanelSeconds', 'messageSeconds',
     'prioritySeconds', 'priorityCooldown', 'priorityScale', 'notepadScale', 'stolenMinutes', 'stolenCount', 'stolenScale', 'tacMin'];

@@ -82,6 +82,7 @@ const DEFAULTS = {
   betaUpdates: false, // offered pre-releases (betas) on GitHub as well as normal releases
   friendAlerts: true, // pop-up when one of your TeamSpeak friends connects to the server you're on
   friendNames: true, // channel list: your TeamSpeak friends in green, with the name you gave them in TeamSpeak
+  friendNameStyle: 'both', // 'both' = "[2L51] Alejandra Vargas (Ally)", 'custom' = "[2L51] Ally" (see friendName in overlay.html)
   startWithWindows: true,
   onlyWithFiveM: true,
   onlyWithTeamSpeak: false, // Settings → Startup: hidden while TeamSpeak isn't open (for using the overlay without FiveM)
@@ -802,10 +803,9 @@ function resetPositions() {
 
 // ---- TeamSpeak friends: a pop-up when one connects (cfg.friendAlerts), and green in the channel list (cfg.friendNames) ----
 // Your friends are read (read-only) from TeamSpeak's own contacts list in %APPDATA%\TS3Client\settings.db: each
-// contact is text like "Nickname=…\nFriend=0\n…\nNickShowType=0\n…\nIDS=<unique id>", where Friend=0 is a friend
-// (1 blocked, 2 neutral), Nickname is the custom name you gave them, and NickShowType is how TeamSpeak shows them:
-// 0 custom name and nickname, 1 custom name only, 2 nickname only.
-let tsFriends = new Map(); // unique id -> { name: the custom name you gave them, show: NickShowType }
+// contact is text like "Nickname=…\nFriend=0\n…\nIDS=<unique id>", where Friend=0 is a friend (1 blocked, 2 neutral)
+// and Nickname is the custom name you gave them (how it's shown is cfg.friendNameStyle: see friendName in overlay.html).
+let tsFriends = new Map(); // unique id -> { name: the custom name you gave them }
 let tsFriendsError = '';
 function loadTsFriends() {
   try {
@@ -815,7 +815,7 @@ function loadTsFriends() {
     for (const { value } of db.prepare('SELECT value FROM Contacts').all()) {
       const field = (k) => (String(value).match(new RegExp(`^${k}=(.*)$`, 'm')) || [])[1];
       if (field('Friend') === '0' && field('IDS')) {
-        next.set(field('IDS').trim(), { name: (field('Nickname') || '').trim(), show: Number(field('NickShowType')) || 0 });
+        next.set(field('IDS').trim(), { name: (field('Nickname') || '').trim() });
       }
     }
     db.close();
@@ -1248,7 +1248,7 @@ function sendExtras() {
     demoMuted: demo === 'muted',
     panic: cfg.lastPanic ? lastPanicInfo : null,
     dismissKey: cfg.hotkeyDismiss,
-    friends: cfg.friendNames ? Object.fromEntries(tsFriends) : {}, // unique id -> { name, show } (see loadTsFriends)
+    friends: cfg.friendNames ? Object.fromEntries(tsFriends) : {}, // unique id -> { name } (see loadTsFriends)
   });
 }
 
