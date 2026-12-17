@@ -11,6 +11,7 @@
     --muted: #8a90a0;
     --talk: #3ee07a;
     --whisper: #ffb347;
+    --friend: #63d463;
     --bad: #ff5c5c;
     --accent: #2c9ae0;
   }
@@ -28,6 +29,9 @@
 
   .row { display: flex; align-items: center; gap: 7px; padding: 3px 5px; border-radius: 5px; transition: background .12s; }
   .row + .row { margin-top: 2px; }
+  /* TeamSpeak friends (before the whisper colour, which wins while they whisper) */
+  .row.friend .name { color: var(--friend); }
+  .row .fname { opacity: .75; }
   .row.talking { background: rgba(62, 224, 122, .14); }
   .row.whisper { background: rgba(255, 179, 71, .16); }
   .row.whisper .name { color: var(--whisper); }
@@ -45,6 +49,7 @@
   @keyframes dotUnhighlight { from { background: var(--whisper); opacity: .55; } to { background: #4a4f5c; opacity: 1; } }
   @keyframes fadeOut { to { opacity: 0; } }
   .row.away .name { color: var(--muted); }
+  .row.friend.away .name { color: var(--friend); opacity: .6; }
   .row.me .name { font-weight: 600; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: #4a4f5c; flex: none; transition: background .1s, box-shadow .1s; }
   .talking .dot { background: var(--talk); box-shadow: 0 0 8px var(--talk); }
@@ -176,12 +181,22 @@
     else if (cl.talking) cls.push('talking');
     if (cl.away) cls.push('away');
     if (cl.isMe) cls.push('me');
+    // A TeamSpeak friend: green, with the custom name you gave them, shown the way TeamSpeak shows them
+    // (show: 0 custom name and nickname, 1 custom name only, 2 nickname only). A custom name that's just their nickname isn't repeated.
+    const friend = !cl.isMe && cl.uid ? extras.friends?.[cl.uid] : null;
+    let name = esc(cl.name);
+    if (friend) {
+      cls.push('friend');
+      const custom = friend.name && friend.name.toLowerCase() !== String(cl.name).trim().toLowerCase() ? friend.name : '';
+      if (custom && friend.show === 1) name = esc(custom);
+      else if (custom && friend.show !== 2) name += ` <span class="fname">(${esc(custom)})</span>`;
+    }
     const icons = [];
     if (cl.inputMuted || cl.inputDisabled) icons.push(ICONS.micOff);
     if (cl.outputMuted || cl.outputDisabled) icons.push(ICONS.spkOff);
     if (cl.away) icons.push('<span class="tag">AFK</span>');
     const badge = cl.commander ? `<span class="badge">${ICONS.sheriff}</span>` : '';
-    return `<div class="${cls.join(' ')}"><span class="dot"></span>${badge}<span class="name">${esc(cl.name)}</span><span class="icons">${icons.join('')}</span></div>`;
+    return `<div class="${cls.join(' ')}"><span class="dot"></span>${badge}<span class="name">${name}</span><span class="icons">${icons.join('')}</span></div>`;
   }
 
   function render() {

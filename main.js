@@ -81,6 +81,7 @@ const DEFAULTS = {
   hotkeyStolen: 'Alt+Shift+S',
   betaUpdates: false, // offered pre-releases (betas) on GitHub as well as normal releases
   friendAlerts: true, // pop-up when one of your TeamSpeak friends connects to the server you're on
+  friendNames: true, // channel list: your TeamSpeak friends in green, with the name you gave them in TeamSpeak
   startWithWindows: true,
   onlyWithFiveM: true,
   onlyWithTeamSpeak: false, // Settings → Startup: hidden while TeamSpeak isn't open (for using the overlay without FiveM)
@@ -465,6 +466,7 @@ function createOverlayWindow(file, width, [x, y], xKey, yKey, scaleKey) {
     win.webContents.send('config', cfg);
     win.webContents.send('edit-mode', editMode);
     if (lastState) win.webContents.send('state', lastState);
+    if (win === overlay) sendExtras(); // (also after a reload: friends, the shift timer, the last panic)
   });
   win.once('ready-to-show', updateVisibility);
   return win;
@@ -798,10 +800,13 @@ function resetPositions() {
   saveConfig();
 }
 
-// ---- TeamSpeak friends connecting: a pop-up (cfg.friendAlerts) ----
+// ---- TeamSpeak friends: a pop-up when one connects (cfg.friendAlerts), and green in the channel list (cfg.friendNames) ----
 // Your friends are read (read-only) from TeamSpeak's own contacts list in %APPDATA%\TS3Client\settings.db: each
-// contact is text like "Nickname=…\nFriend=0\n…\nIDS=<unique id>", where Friend=0 is a friend (1 blocked, 2 neutral).
-let tsFriends = new Map(); // unique id -> nickname you know them by
+// contact is text like "Nickname=…\nFriend=0\n…\nNickShowType=0\n…\nIDS=<unique id>", where Friend=0 is a friend
+// (1 blocked, 2 neutral), Nickname is the custom name you gave them, and NickShowType is how TeamSpeak shows them:
+// 0 custom name and nickname, 1 custom name only, 2 nickname only.
+let tsFriends = new Map(); // unique id -> { name: the custom name you gave them, show: NickShowType }
+let tsFriendsError = '';
 function loadTsFriends() {
   try {
     const { DatabaseSync } = require('node:sqlite');
@@ -809,13 +814,20 @@ function loadTsFriends() {
     const next = new Map();
     for (const { value } of db.prepare('SELECT value FROM Contacts').all()) {
       const field = (k) => (String(value).match(new RegExp(`^${k}=(.*)$`, 'm')) || [])[1];
-      if (field('Friend') === '0' && field('IDS')) next.set(field('IDS').trim(), (field('Nickname') || '').trim());
+      if (field('Friend') === '0' && field('IDS')) {
+        next.set(field('IDS').trim(), { name: (field('Nickname') || '').trim(), show: Number(field('NickShowType')) || 0 });
+      }
     }
     db.close();
     if (next.size !== tsFriends.size) startupLog(`TeamSpeak friends: ${next.size}`);
+    const changed = JSON.stringify([...next]) !== JSON.stringify([...tsFriends]);
     tsFriends = next;
+    tsFriendsError = '';
+    if (changed) sendExtras(); // (a friend added, removed or renamed in TeamSpeak)
   } catch (e) {
-    startupLog(`couldn't read TeamSpeak friends: ${e.message}`); // not installed here, or its settings are busy: keep the last list
+    // Not installed here, or its settings are busy: keep the last list (logged once, not on every try)
+    if (e.message !== tsFriendsError) startupLog(`couldn't read TeamSpeak friends: ${e.message}`);
+    tsFriendsError = e.message;
   }
 }
 const friendSeen = new Map(); // unique id -> when we last popped up for them (reconnects don't repeat within a minute)
@@ -823,7 +835,7 @@ function onClientConnected({ uid, name }) {
   if (!cfg.friendAlerts || !uid || !tsFriends.has(uid) || uid === lastState?.myUid) return;
   if (Date.now() - (friendSeen.get(uid) || 0) < 60000) return;
   friendSeen.set(uid, Date.now());
-  if (!overlay.isDestroyed()) overlay.webContents.send('toast', { kind: 'friend', title: 'Friend online', text: `${name || tsFriends.get(uid)} connected to TeamSpeak`, seconds: 6 });
+  if (!overlay.isDestroyed()) overlay.webContents.send('toast', { kind: 'friend', title: 'Friend online', text: `${name || tsFriends.get(uid).name} connected to TeamSpeak`, seconds: 6 });
 }
 
 // ---- Boxes left off-screen (a monitor unplugged or rearranged): move them back to their default spot ----
@@ -1236,6 +1248,7 @@ function sendExtras() {
     demoMuted: demo === 'muted',
     panic: cfg.lastPanic ? lastPanicInfo : null,
     dismissKey: cfg.hotkeyDismiss,
+    friends: cfg.friendNames ? Object.fromEntries(tsFriends) : {}, // unique id -> { name, show } (see loadTsFriends)
   });
 }
 
@@ -2199,7 +2212,7 @@ if (!app.requestSingleInstanceLock()) {
     ts.on('message', onTsMessage);
     ts.on('client-connected', onClientConnected);
     loadTsFriends();
-    setInterval(loadTsFriends, 5 * 60 * 1000); // friends added or removed in TeamSpeak
+    setInterval(loadTsFriends, 30 * 1000); // friends added, removed or renamed in TeamSpeak
     ts.start();
 
     fs.appendFileSync(path.join(app.getPath('userData'), 'alerts.log'), ''); // so "Open alert log" always has a file
