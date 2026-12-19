@@ -3,6 +3,12 @@
 Every version of TS3 Overlay, newest first. Beta versions (`-beta`) are released on GitHub as pre-releases.
 This file is generated from `changelog.json` by `scripts/changelog-md.js`; edit that file instead.
 
+## 1.3.1-beta.3 - 2026-12-19
+
+### Added
+
+- **TeamSpeak friends in the channel list**: your TeamSpeak friends now show in green, with the custom name you gave them in TeamSpeak, for example [117B] R. Sampaio (Jugz). You can show the custom name only instead, [117B] Jugz; the callsign and anything else in [brackets] always stays. Friends added or renamed in TeamSpeak show within 30 seconds. Thanks to JugnatRets. (Settings → Overlay → Channel list → Show TeamSpeak friends)
+
 ## 1.3.1-beta.2 - 2026-12-13
 
 ### Added
