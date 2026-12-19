@@ -199,6 +199,13 @@
         <h3>Channel list</h3>
         <label class="check"><input id="showServerName" type="checkbox"> Show the server name</label>
         <label class="check"><input id="hideSelf" type="checkbox"> Hide myself</label>
+        <label class="check"><input id="friendNames" type="checkbox"> Show TeamSpeak friends</label>
+        <label class="field dep" data-dep="friendNames"><span>Friends' names</span>
+          <select id="friendNameStyle">
+            <option value="both">Full name and custom name</option>
+            <option value="custom">Custom name only</option>
+          </select></label>
+        <p class="help dep" data-dep="friendNames">From your TeamSpeak contacts. Full name: [117B] R. Sampaio (Jugz). Custom name only: [117B] Jugz. The callsign, and anything else in [brackets], always stays.</p>
         <label class="check"><input id="talkingFirst" type="checkbox"> Move people who are talking to the top</label>
         <label class="check"><input id="onlyTalking" type="checkbox"> Only show people who are talking</label>
         <label class="check"><input id="showToasts" type="checkbox"> Pop-ups when someone joins or leaves my channel</label>
@@ -527,12 +534,12 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const text = ['apiKey', 'host', 'hotkeyToggle', 'hotkeyEdit', 'hotkeyAlerts', 'hotkeyHistory', 'hotkeyNotepad', 'hotkeyStolen', 'gameCursorKey', 'callsign', 'callsignExtra', 'characterName', 'alertSound', 'messageSound',
-    'priorityPhrases', 'priorityChannels', 'prioritySound', 'hotkeyDismiss', 'tacAlertSound', 'hotkeyTac', 'hotkeyRadio', 'hotkeyPlate', 'devLogDir'];
+    'priorityPhrases', 'priorityChannels', 'prioritySound', 'hotkeyDismiss', 'tacAlertSound', 'hotkeyTac', 'hotkeyRadio', 'hotkeyPlate', 'devLogDir', 'friendNameStyle'];
   const nums = ['port', 'width', 'opacity', 'scale', 'maxRows', 'alertVolume', 'alertCooldown', 'whisperLinger', 'whisperScale',
     'historyCount', 'historyScale', 'historySeconds', 'alertsPanelCount', 'alertsPanelSeconds', 'messageSeconds',
     'prioritySeconds', 'priorityCooldown', 'priorityScale', 'notepadScale', 'stolenMinutes', 'stolenCount', 'stolenScale', 'tacMin'];
   const checks = ['talkingFirst', 'onlyTalking', 'hideSelf', 'showServerName', 'showToasts', 'notepad', 'stolenBox', 'stolenSpotted', 'betaUpdates', 'whisperInList', 'whisperPopup', 'whisperHistory',
-    'showPokes', 'showPrivateMessages', 'showChannelMessages', 'showServerMessages', 'friendAlerts',
+    'showPokes', 'showPrivateMessages', 'showChannelMessages', 'showServerMessages', 'friendAlerts', 'friendNames',
     'callsignAlerts', 'alertSpokenTo', 'phoneticCallsigns', 'shortCallsigns', 'ignoreOwnMessages', 'alertPopup', 'startWithWindows', 'onlyWithFiveM', 'onlyWithTeamSpeak',
     'priorityAlerts', 'priorityHQ', 'priorityPanic', 'tacTracker', 'tacAlert', 'mutedWarning', 'shiftTimer', 'lastPanic', 'devMode', 'devLog'];
 
