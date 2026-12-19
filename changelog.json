@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.3.1-beta.3",
+    "date": "2026-12-19",
+    "added": [
+      {
+        "title": "TeamSpeak friends in the channel list",
+        "text": "your TeamSpeak friends now show in green, with the custom name you gave them in TeamSpeak, for example [117B] R. Sampaio (Jugz). You can show the custom name only instead, [117B] Jugz; the callsign and anything else in [brackets] always stays. Friends added or renamed in TeamSpeak show within 30 seconds. Thanks to JugnatRets.",
+        "how": "Settings → Overlay → Channel list → Show TeamSpeak friends"
+      }
+    ]
+  },
+  {
     "version": "1.3.1-beta.2",
     "date": "2026-12-13",
     "added": [
