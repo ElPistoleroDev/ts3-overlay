@@ -3,6 +3,28 @@
 Every version of TS3 Overlay, newest first. Beta versions (`-beta`) are released on GitHub as pre-releases.
 This file is generated from `changelog.json` by `scripts/changelog-md.js`; edit that file instead.
 
+## 1.3.1 - 2026-12-21
+
+### Added
+
+- **TeamSpeak friends in the channel list**: your TeamSpeak friends now show in green, with the custom name you gave them in TeamSpeak, for example [117B] R. Sampaio (Jugz). You can show the custom name only instead, [117B] Jugz; the callsign and anything else in [brackets] always stays. Thanks to JugnatRets. (Settings → Overlay → Channel list → Show TeamSpeak friends)
+- **Only show the overlay while TeamSpeak is open**: a new startup option that keeps the overlay hidden until you open TeamSpeak, and hides it again once you close it. To use the overlay without FiveM, turn this on and "Only show the overlay while FiveM is running" off. Thanks to JugnatRets. (Settings → Startup → Only show the overlay while TeamSpeak is open)
+- TAC tracker: LSSD's A-TAC 1-3 can now be ticked too (Settings → Overlay → TAC tracker, under LSSD). Channels named "Academy" are still left out. Thanks to JugnatRets.
+- **Developer mode**: a new Developer tab in Settings for trying things out: show the overlay without FiveM running, a chat tester to type in-game chat lines and see what each one does, and an optional detailed developer log saved to a folder you choose (nothing is sent anywhere). Off by default. Thanks to JugnatRets. (Settings → Developer)
+
+### Changed
+
+- Callsign alerts: callsigns that start with letters, like D4N1, now also match their short form ("Nora 1"), as 2L51 already matched "Lincoln 51". Thanks to JugnatRets.
+- Security: the overlay windows can no longer use the app's file, program and network access, and each page only runs its own scripts, so nothing slipped into a TeamSpeak name or chat line can run. Thanks to JugnatRets.
+
+### Fixed
+
+- Callsign alerts: a callsign like 117B no longer alerts on just "Boy" or "B", which come up all the time. Thanks to JugnatRets.
+
+### Removed
+
+- Leftover licence code that nothing used any more.
+
 ## 1.3.1-beta.3 - 2026-12-19
 
 ### Added
